@@ -79,7 +79,7 @@ table.at small{color:var(--muted);display:block}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-const NAV = [['adm', 'Painel'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da página'], ['-'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-arquivos', 'Arquivos enviados']];
+const NAV = [['adm', 'Painel'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da página'], ['-'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-doacoes', 'Doações (Asaas)'], ['adm-arquivos', 'Arquivos enviados']];
 const COLLECTION_BY = { parceria: 'parcerias', documento: 'documentos', conta: 'contas', dirigente: 'dirigentes', unidade: 'unidades' };
 const LIST_ROUTE = { parcerias: 'adm-parcerias', documentos: 'adm-documentos', contas: 'adm-contas', dirigentes: 'adm-diretoria', unidades: 'adm-unidades' };
 
@@ -369,6 +369,87 @@ function bindForm(kind, id, isNew) {
 
 // ---------- roteamento interno ----------
 let lastHash = '';
+
+// ---------- doações (Asaas) ----------
+// A chave é enviada UMA vez para a Edge Function "asaas-admin", que a testa e guarda criptografada
+// no Supabase Vault. Ela nunca volta para o navegador: aqui só aparece o final (••••1234).
+async function asaasCall(acao, extra = {}) {
+  const { data, error } = await CAP.sb.functions.invoke('asaas-admin', { body: { acao, ...extra } });
+  if (error) {
+    let msg = 'Não foi possível falar com o servidor agora.';
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* mantém a mensagem padrão */ }
+    if (error.name === 'FunctionsFetchError') msg = 'A função "asaas-admin" não está publicada ainda. Veja o passo a passo abaixo.';
+    throw new Error(msg);
+  }
+  return data;
+}
+function doacoes() {
+  return `<h2>Doações (Asaas)</h2>
+<p class="sub">Conecte a conta Asaas da Associação para receber as doações do site por PIX, cartão e boleto.</p>
+<div class="af">
+  <fieldset><legend>Situação</legend><div id="asSt" class="muted">Verificando…</div></fieldset>
+  <fieldset><legend>Chave de API</legend>
+    <form id="asForm" autocomplete="off">
+      <label class="l" for="asKey">Cole a chave de API do Asaas</label>
+      <input id="asKey" type="password" name="asaas-chave" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="$aact_..." style="width:100%;font:inherit;padding:11px 12px;border:1.5px solid #C9CED4;border-radius:10px">
+      <p class="hint">No Asaas: <b>Integrações → Chaves de API → Gerar nova chave</b>. A chave é testada no Asaas, guardada criptografada e <b>nunca mais é exibida</b>, nem para você. Para trocar, cole uma nova. Chaves de teste (<code>$aact_hmlg_</code>) funcionam no modo de testes do Asaas.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+        <button class="ab solid" type="submit" id="asSave">Testar e salvar chave</button>
+        <button class="ab" type="button" id="asTest" hidden>Testar conexão</button>
+        <button class="ab red" type="button" id="asDel" hidden>Remover chave</button>
+      </div>
+      <p class="err" id="asErr" role="alert" style="color:var(--red-d);margin:12px 0 0"></p>
+    </form>
+  </fieldset>
+  <fieldset><legend>Como as doações chegam</legend>
+    <ol style="margin:0;padding-left:20px;line-height:1.8">
+      <li>A pessoa escolhe o valor em <a class="link" href="#doe">/#doe</a> e clica em <b>Doar</b>.</li>
+      <li>O site cria um link de pagamento no Asaas (avulso ou assinatura mensal).</li>
+      <li>Ela paga na página segura do Asaas e o valor cai na conta Asaas da Associação.</li>
+    </ol>
+  </fieldset>
+  <fieldset><legend>Segurança</legend>
+    <ul style="margin:0;padding-left:20px;line-height:1.8">
+      <li>A chave fica no cofre criptografado do Supabase, fora do código e do repositório.</li>
+      <li>Só administradores cadastrados conseguem trocar ou remover a chave, e ninguém consegue lê-la.</li>
+      <li>Se suspeitar de vazamento, gere uma nova chave no Asaas, cole aqui e desative a antiga lá.</li>
+    </ul>
+  </fieldset>
+</div>`;
+}
+async function bindDoacoes() {
+  const st = $('#asSt'), err = $('#asErr'), key = $('#asKey');
+  const show = d => {
+    const ok = d && d.configurada;
+    st.innerHTML = ok
+      ? `<span class="pill ok">Conectado</span> &nbsp;Ambiente: <b>${d.ambiente === 'sandbox' ? 'testes (sandbox)' : 'produção'}</b> · chave terminada em <b>••••${esc(d.ultimos4)}</b><br><small class="muted">Atualizada em ${esc(fmtDT(d.atualizado_em))} por ${esc(d.atualizado_por || '—')}</small>${d.ambiente === 'sandbox' ? '<br><small style="color:var(--red-d)">Modo de testes: as doações não são reais. Troque por uma chave de produção para receber de verdade.</small>' : ''}`
+      : '<span class="pill warn">Não conectado</span> &nbsp;O botão Doar do site ainda não funciona.';
+    $('#asTest').hidden = !ok; $('#asDel').hidden = !ok;
+  };
+  const refresh = async () => {
+    try { show(await asaasCall('status')); }
+    catch (e) { st.innerHTML = `<span class="pill warn">Indisponível</span> &nbsp;${esc(e.message)}`; }
+  };
+  $('#asForm').onsubmit = async ev => {
+    ev.preventDefault(); err.textContent = '';
+    const v = key.value.trim(); if (!v) { err.textContent = 'Cole a chave de API.'; return; }
+    const b = $('#asSave'); b.disabled = true; b.textContent = 'Testando no Asaas…';
+    try { await asaasCall('salvar', { chave: v }); key.value = ''; toast('Chave salva e conectada ao Asaas.'); await refresh(); }
+    catch (e) { err.textContent = e.message; }
+    finally { b.disabled = false; b.textContent = 'Testar e salvar chave'; }
+  };
+  $('#asTest').onclick = async () => {
+    const b = $('#asTest'); b.disabled = true;
+    try { const r = await asaasCall('testar'); toast(r.ok ? 'Conexão com o Asaas funcionando.' : 'O Asaas recusou a chave. Gere uma nova.', !r.ok); }
+    catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+  };
+  $('#asDel').onclick = async () => {
+    if (!(await confirmBox('Remover a chave do Asaas?', 'O botão Doar do site deixa de funcionar até você cadastrar outra chave.', 'Remover', true))) return;
+    try { await asaasCall('remover'); toast('Chave removida.'); await refresh(); } catch (e) { toast(e.message, true); }
+  };
+  refresh();
+}
+
 const ADM = window.ADM = {
   isEditing: () => S_.editing,
   guardLeave() {
@@ -396,7 +477,7 @@ const ADM = window.ADM = {
       'adm-contas': () => simpleList('Contas bancárias', 'Contas de doações, recursos próprios e projetos incentivados. As contas das parcerias são editadas em cada parceria.', 'conta', L.contas, ['Grupo', 'Uso', 'Banco', 'Agência', 'Conta'], r => [esc(r.grupo), `<b>${esc(r.uso)}</b>`, esc(r.banco), esc(r.agencia), esc(r.conta)]),
       'adm-diretoria': () => simpleList('Diretoria', 'Dirigentes eleitos, com cargo e mandato.', 'dirigente', L.dirigentes, ['Nome', 'Cargo', 'Mandato'], r => [`<b>${esc(r.nome)}</b>`, r.cargo ? esc(r.cargo) : '<span class="pill warn">Informar</span>', r.mandatoIni ? `${dt(r.mandatoIni)}${r.mandatoFim ? ' a ' + dt(r.mandatoFim) : ''}` : '–']),
       'adm-unidades': () => simpleList('Unidades', 'Unidades de atendimento e sede.', 'unidade', L.unidades, ['Código', 'Nome', 'Telefone', 'Endereço'], r => [esc(r.codigo), `<b>${esc(r.nome)}</b><small>${esc(r.tipo)}</small>`, esc(r.tel), r.protegido ? '<span class="pill off">Oculto</span>' : esc(r.end)]),
-      'adm-ouvidoria': ouvidoria, 'adm-arquivos': arquivos,
+      'adm-ouvidoria': ouvidoria, 'adm-doacoes': doacoes, 'adm-arquivos': arquivos,
     };
     return shell(h, (views[h] || painel)());
   },
@@ -413,6 +494,7 @@ const ADM = window.ADM = {
       catch (e) { toast('Não foi possível salvar.', true); b.disabled = false; }
     });
     if (h === 'adm-arquivos') loadAssets();
+    if (h === 'adm-doacoes') bindDoacoes();
   },
 };
 

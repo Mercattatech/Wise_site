@@ -49,23 +49,25 @@ Sem o `config.js` preenchido, o site público funciona com os dados de `data.js`
 
 A página `#doe` leva o doador para a página de pagamento do Asaas (PIX, cartão ou boleto). O dinheiro cai direto na conta Asaas da Associação. O site nunca guarda dados de cartão.
 
-**Opção A (recomendada): link gerado com o valor escolhido.** A chave de API do Asaas é secreta, por isso quem fala com o Asaas é uma Edge Function do Supabase (`supabase/functions/asaas-checkout`):
+A chave de API do Asaas **não fica no código nem no GitHub**. Ela é cadastrada pelo painel (`#adm` → **Doações (Asaas)**) e guardada criptografada no Supabase Vault. Nem o navegador nem os administradores conseguem lê-la depois de salva; só as Edge Functions.
 
-1. No Asaas: **Integrações → Chaves de API → Gerar chave** (conta de produção). Para testar antes, crie uma conta no [sandbox](https://sandbox.asaas.com) e use `ASAAS_ENV=sandbox`.
-2. Instale a [Supabase CLI](https://supabase.com/docs/guides/cli), entre no projeto (`supabase link --project-ref SEU_REF`) e rode:
+**Configuração (uma vez):**
+
+1. No SQL Editor do Supabase, rode `supabase/integracoes.sql` (depois de `schema.sql`).
+2. Publique as duas funções (Supabase CLI, `supabase link --project-ref SEU_REF`):
 
    ```bash
-   supabase secrets set ASAAS_API_KEY='$aact_...' ASAAS_ENV=production ALLOWED_ORIGIN=https://wisemadness.org.br
+   supabase functions deploy asaas-admin
    supabase functions deploy asaas-checkout --no-verify-jwt
    ```
 
-3. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY` em `config.js` (o site já chama a função sozinho).
+   Opcional: `supabase secrets set ALLOWED_ORIGIN=https://wisemadness.org.br` para só aceitar chamadas do seu site.
+3. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY` em `config.js`.
+4. Entre em `#adm` → **Doações (Asaas)**, cole a chave (Asaas: **Integrações → Chaves de API**) e clique em **Testar e salvar chave**. O painel detecta sozinho se é chave de produção (`$aact_prod_`) ou de testes (`$aact_hmlg_`).
 
-A função aceita valores de R$ 5 a R$ 50.000. "Uma vez" cria cobrança avulsa; "Todo mês" cria assinatura mensal.
+A função aceita doações de R$ 5 a R$ 50.000. "Uma vez" cria cobrança avulsa; "Todo mês" cria assinatura mensal. Para trocar a chave, cole outra no painel; para desligar as doações, use **Remover chave**.
 
-**Opção B (sem Supabase): links fixos.** No Asaas, em **Cobranças → Links de pagamento**, crie um link avulso e um de assinatura mensal com o valor em branco e cole os endereços em `ASAAS_LINKS` no `config.js`. Nesse modo o valor escolhido no site não é repassado; quem doa digita o valor na página do Asaas.
-
-Sem nenhuma das duas opções, o botão "Doar" avisa que o pagamento ainda não foi ativado.
+**Alternativa sem Supabase: links fixos.** No Asaas, em **Cobranças → Links de pagamento**, crie um link avulso e um de assinatura mensal com o valor em branco e cole os endereços em `ASAAS_LINKS` no `config.js`. Nesse modo o valor escolhido no site não é repassado.
 
 ## Manter o Supabase ativo (plano gratuito)
 

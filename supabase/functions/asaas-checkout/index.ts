@@ -4,14 +4,28 @@
 // O site chama esta função; ela fala com o Asaas usando a chave guardada nos secrets
 // do Supabase e devolve só a URL da página de pagamento (PIX, cartão ou boleto).
 //
-// Secrets necessários (supabase secrets set ...):
-//   ASAAS_API_KEY   chave de API do Asaas (começa com $aact_...)
-//   ASAAS_ENV       "production" (padrão) ou "sandbox" para testes
-//   ALLOWED_ORIGIN  endereço do site (ex.: https://wisemadness.org.br). Opcional; "*" se vazio.
+// A chave vem do painel administrativo (#adm-doacoes), guardada no Supabase Vault.
+// Reserva opcional: secret ASAAS_API_KEY (+ ASAAS_ENV = "production" | "sandbox").
+// Opcional: ALLOWED_ORIGIN, endereço do site (ex.: https://wisemadness.org.br).
 
-const BASE = Deno.env.get('ASAAS_ENV') === 'sandbox'
-  ? 'https://api-sandbox.asaas.com/v3'
-  : 'https://api.asaas.com/v3';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+async function credenciais(): Promise<{ chave: string; base: string } | null> {
+  const { data } = await admin.rpc('asaas_ler_chave');
+  const linha = Array.isArray(data) ? data[0] : data;
+  let chave: string | undefined = linha?.chave;
+  let ambiente: string | undefined = linha?.ambiente;
+  if (!chave) {
+    chave = Deno.env.get('ASAAS_API_KEY') || undefined;
+    ambiente = Deno.env.get('ASAAS_ENV') || 'production';
+  }
+  if (!chave) return null;
+  return { chave, base: ambiente === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3' };
+}
 
 const ORIGIN = Deno.env.get('ALLOWED_ORIGIN') || '*';
 const cors = {
@@ -31,8 +45,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
 
-  const key = Deno.env.get('ASAAS_API_KEY');
-  if (!key) return json({ error: 'Pagamento ainda não configurado.' }, 503);
+  const cred = await credenciais();
+  if (!cred) return json({ error: 'Pagamento ainda não configurado.' }, 503);
 
   let payload: { valor?: unknown; frequencia?: unknown };
   try {
@@ -59,11 +73,11 @@ Deno.serve(async (req) => {
   if (mensal) body.subscriptionCycle = 'MONTHLY';
 
   try {
-    const r = await fetch(`${BASE}/paymentLinks`, {
+    const r = await fetch(`${cred.base}/paymentLinks`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'access_token': key,
+        'access_token': cred.chave,
         'User-Agent': 'wisemadness-site',
       },
       body: JSON.stringify(body),
