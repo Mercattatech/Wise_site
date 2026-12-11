@@ -1,0 +1,117 @@
+import express from 'express';
+import helmet from 'helmet';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { migrate, pool, query } from './db.js';
+import { carregarSessao, hashSenha, limparSessoesExpiradas, mesmaOrigem, senhaForte } from './security.js';
+import auth from './routes/auth.js';
+import transparencia from './routes/transparencia.js';
+import ouvidoria from './routes/ouvidoria.js';
+import arquivos, { UPLOAD_DIR } from './routes/arquivos.js';
+import { admin as asaasAdmin, checkout } from './routes/asaas.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(here, '..', 'public');
+const PORT = Number(process.env.PORT || 3000);
+
+export function criarApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1); // atrás do proxy do Coolify (Traefik): IP e HTTPS reais
+
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrcAttr: ["'unsafe-inline'"], // o index.html usa onclick= em alguns botões
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:', 'https:'],
+        connectSrc: ["'self'"],
+        frameSrc: ["'self'", 'https://www.youtube.com', 'https://www.youtube-nocookie.com'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'same-site' },
+  }));
+
+  // Verificação de saúde (Coolify): responde 200 só se o banco responde.
+  app.get('/healthz', async (_req, res) => {
+    try { await query('select 1'); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
+  });
+
+  // ----- API -----
+  const api = express.Router();
+  api.use(express.json({ limit: '1mb' }));
+  api.use(mesmaOrigem);
+  api.use(carregarSessao);
+  api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  api.use('/auth', auth);
+  api.use('/transparencia', transparencia);
+  api.use('/ouvidoria', ouvidoria);
+  api.use('/arquivos', arquivos);
+  api.use('/admin/asaas', asaasAdmin);
+  api.use('/doacoes/checkout', checkout);
+  api.use((_req, res) => res.status(404).json({ error: 'Não encontrado.' }));
+  app.use('/api', api);
+
+  // Arquivos enviados (públicos). nosniff impede o navegador de "adivinhar" outro tipo.
+  app.use('/arquivos', express.static(UPLOAD_DIR, {
+    index: false, dotfiles: 'deny', maxAge: '7d', immutable: true,
+    setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
+  }));
+
+  // Site estático
+  app.use(express.static(PUBLIC_DIR, {
+    index: 'index.html', dotfiles: 'deny', maxAge: '1h',
+    setHeaders: (res, file) => { if (file.endsWith('.html')) res.set('Cache-Control', 'no-cache'); },
+  }));
+
+  // Tratamento de erros: nunca expõe detalhes internos.
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Requisição inválida.' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Conteúdo grande demais.' });
+    console.error('Erro:', err.message);
+    res.status(500).json({ error: 'Erro interno. Tente novamente.' });
+  });
+  return app;
+}
+
+// Cria o primeiro administrador a partir de ADMIN_EMAIL / ADMIN_PASSWORD (só se ainda não houver nenhum).
+async function garantirPrimeiroAdmin() {
+  const { rows } = await query('select count(*)::int as n from admins');
+  if (rows[0].n > 0) return;
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const senha = process.env.ADMIN_PASSWORD || '';
+  if (!email) {
+    console.warn('Nenhum administrador cadastrado. Defina ADMIN_EMAIL e ADMIN_PASSWORD (ou rode "npm run admin:criar").');
+    return;
+  }
+  if (!senhaForte(senha)) { console.error('ADMIN_PASSWORD precisa ter pelo menos 10 caracteres.'); return; }
+  await query('insert into admins (email, senha_hash) values ($1, $2)', [email, await hashSenha(senha)]);
+  console.log(`Administrador inicial criado: ${email}. Remova ADMIN_PASSWORD das variáveis de ambiente.`);
+}
+
+async function iniciar() {
+  await migrate();
+  await garantirPrimeiroAdmin();
+  if (process.env.NODE_ENV === 'production' && (process.env.ENCRYPTION_KEY || '').length < 32) {
+    console.warn('ENCRYPTION_KEY ausente: o painel não conseguirá guardar a chave do Asaas.');
+  }
+  setInterval(() => limparSessoesExpiradas().catch(() => {}), 60 * 60 * 1000).unref();
+  const server = criarApp().listen(PORT, () => console.log(`Wise Madness no ar na porta ${PORT}`));
+  const parar = () => { server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 8000).unref(); };
+  process.on('SIGTERM', parar);
+  process.on('SIGINT', parar);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  iniciar().catch((e) => { console.error('Falha ao iniciar:', e.message); process.exit(1); });
+}

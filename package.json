@@ -1,0 +1,23 @@
+{
+  "name": "wise-madness-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Site da Associação Wise Madness (Node.js + PostgreSQL)",
+  "type": "module",
+  "main": "server/index.js",
+  "engines": { "node": ">=22.9" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "migrate": "node server/cli.js migrate",
+    "admin:criar": "node server/cli.js admin-criar",
+    "admin:senha": "node server/cli.js admin-senha",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.1"
+  }
+}

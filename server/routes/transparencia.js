@@ -1,0 +1,44 @@
+import { Router } from 'express';
+import { query } from '../db.js';
+import { exigirAdmin } from '../security.js';
+
+const r = Router();
+const COLECOES = new Set(['parcerias', 'documentos', 'contas', 'dirigentes', 'unidades', 'transp']);
+const ID_OK = /^[A-Za-z0-9._-]{1,80}$/;
+
+// Leitura pública de toda a Transparência
+r.get('/', async (_req, res, next) => {
+  try {
+    const { rows } = await query('select colecao, id, data from transparencia');
+    res.set('Cache-Control', 'no-cache');
+    res.json(rows);
+  } catch (e) { next(e); }
+});
+
+// Criar/alterar (somente admin)
+r.put('/:colecao/:id', exigirAdmin, async (req, res, next) => {
+  try {
+    const { colecao, id } = req.params;
+    const data = req.body?.data;
+    if (!COLECOES.has(colecao) || !ID_OK.test(id)) return res.status(400).json({ error: 'Item inválido.' });
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return res.status(400).json({ error: 'Dados inválidos.' });
+    delete data.id;
+    await query(
+      `insert into transparencia (colecao, id, data, updated_by) values ($1,$2,$3,$4)
+       on conflict (colecao, id) do update set data = excluded.data, updated_at = now(), updated_by = excluded.updated_by`,
+      [colecao, id, JSON.stringify(data), req.admin.id],
+    );
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+r.delete('/:colecao/:id', exigirAdmin, async (req, res, next) => {
+  try {
+    const { colecao, id } = req.params;
+    if (!COLECOES.has(colecao) || colecao === 'transp' || !ID_OK.test(id)) return res.status(400).json({ error: 'Item inválido.' });
+    await query('delete from transparencia where colecao = $1 and id = $2', [colecao, id]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+export default r;

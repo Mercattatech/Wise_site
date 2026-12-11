@@ -1,120 +1,100 @@
-# Wise Madness · redesign do site
+# Wise Madness · site (Node.js + PostgreSQL)
 
-Novo site da Associação Wise Madness (wisemadness.org.br), com área administrativa da Transparência protegida por login.
+Site da Associação Wise Madness (wisemadness.org.br) com área administrativa da Transparência e doações pelo Asaas.
 
-## Rodar localmente
-
-Não há build. Sirva a pasta com qualquer servidor estático:
-
-```bash
-npx serve . -l 8080
-```
-
-Abra `http://localhost:8080`. As rotas usam hash (`#transparencia`, `#adm` etc.).
-Sem o `config.js` preenchido, o site público funciona com os dados de `data.js` e o `#adm` mostra "Área administrativa indisponível".
+- **Frontend:** HTML/JS puro em `public/` (rotas por hash: `#transparencia`, `#doe`, `#adm`…).
+- **Backend:** Node.js 22 (Express) em `server/`, que serve o site, a API (`/api/*`) e os arquivos enviados (`/arquivos/*`).
+- **Banco:** PostgreSQL (`db/*.sql`, aplicados sozinhos ao iniciar).
+- **Deploy:** Docker, pensado para **Coolify** em uma **VPS da Hostinger**.
 
 ## Estrutura
 
-| Arquivo | O que é |
+| Caminho | O que é |
 | --- | --- |
-| `index.html` | Layout, estilos e todas as páginas públicas (roteador por hash) |
-| `config.js` | URL e chave pública (anon) do Supabase |
-| `data.js` | Conteúdo do site copiado do site atual em 08/11/2026: projetos, serviços, eventos, parceiros e os dados de reserva da Transparência |
-| `store.js` | Camada de dados: lê a Transparência do Supabase (com `data.js` como reserva), login, gravações, envio de arquivos e ouvidoria |
-| `admin.js` | Área administrativa (`#adm`): login, painel de pendências, formulários de parcerias, documentos, contas, diretoria, unidades, textos, ouvidoria e arquivos |
-| `supabase/schema.sql` | Tabelas, regras de acesso (RLS), função da ouvidoria e bucket de arquivos |
-| `supabase/seed.sql` | Os 59 registros da Transparência para o banco (gerado de `seed/transparencia.json`) |
-| `img/` | Fotos, logo e logos dos parceiros (capturados do site atual) |
+| `public/index.html` | Layout, estilos e páginas públicas |
+| `public/data.js` | Conteúdo do site (projetos, serviços, eventos, parceiros) e dados de reserva da Transparência |
+| `public/store.js` | Camada de dados do navegador: conversa com a API (`/api/*`) |
+| `public/admin.js` | Área administrativa (`#adm`) |
+| `server/index.js` | Servidor Express: segurança, rotas, arquivos estáticos |
+| `server/routes/` | `auth`, `transparencia`, `ouvidoria`, `arquivos`, `asaas` |
+| `server/security.js` | Senhas (scrypt), sessões, proteção CSRF, criptografia AES-256-GCM |
+| `server/cli.js` | Comandos: `migrate`, `admin-criar`, `admin-senha` |
+| `db/001_schema.sql`, `db/002_seed.sql` | Tabelas e conteúdo inicial da Transparência |
+| `Dockerfile`, `docker-compose.yml`, `.env.example` | Deploy e desenvolvimento |
 
-## Configurar o Supabase (uma vez)
+## Rodar no seu computador
 
-1. Crie um projeto em [supabase.com](https://supabase.com) (região São Paulo).
-2. **SQL Editor**: rode `supabase/schema.sql` inteiro e depois `supabase/seed.sql`.
-3. **Authentication → Sign In / Providers**: desligue **Allow new users to sign up**. O banco já bloqueia quem não é admin, mas assim ninguém cria conta sozinho.
-4. **Authentication → URL Configuration**: em **Site URL** coloque o endereço do site (ex.: `https://wisemadness.org.br`). Em **Redirect URLs** adicione o mesmo endereço e `http://localhost:8080`, para o link de "Esqueci minha senha" funcionar.
-5. **Atalho:** `supabase/criar-admin.sql` cria um admin com e-mail e senha de uma vez (troque e-mail e senha antes de rodar; aí o passo 6 não é necessário). A pessoa troca a senha no botão **Alterar senha** do `#adm`.
-   **Ou pelo painel:** **Authentication → Users → Add user**: crie cada administrador com e-mail e senha (marque *Auto Confirm User*).
-6. **SQL Editor**: dê permissão de admin a cada pessoa:
+Precisa de Node 22.9+ e de um PostgreSQL.
 
-   ```sql
-   insert into public.admins (user_id, email)
-   select id, email from auth.users where email = 'pessoa@wisemadness.com.br';
-   ```
+```bash
+npm install
+cp .env.example .env        # preencha DATABASE_URL, ENCRYPTION_KEY, ADMIN_EMAIL e ADMIN_PASSWORD
+npm run dev                 # lê o .env sozinho → http://localhost:3000
+```
 
-   Para tirar o acesso: `delete from public.admins where email = 'pessoa@wisemadness.com.br';`
+Ou, com Docker: `docker compose up --build` (sobe app + Postgres; admin `admin@example.com` / senha do `docker-compose.yml`).
 
-7. **Project Settings → API**: copie a *Project URL* e a chave *anon public* para `config.js`. Nunca use a chave `service_role` no site.
+Testes (precisam de um banco vazio): `TEST_DATABASE_URL=postgres://localhost/wise_test npm test`.
+
+## Publicar na Hostinger com Coolify
+
+> O Coolify precisa de uma **VPS** (Hostinger → VPS, Ubuntu 22.04/24.04, 2 GB de RAM ou mais). Hospedagem compartilhada não roda Docker nem Coolify.
+
+1. **Instalar o Coolify na VPS:** conecte por SSH e rode o instalador oficial (`curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash`). Depois acesse `http://IP-DA-VPS:8000` e crie a conta de administrador. A Hostinger também oferece um template "Coolify" ao criar a VPS.
+2. **DNS:** no domínio, crie um registro **A** `@` (e `www`) apontando para o IP da VPS.
+3. **Banco:** no Coolify, **Project → New Resource → Database → PostgreSQL 16**. Inicie e copie a **Postgres URL (internal)**.
+4. **Aplicação:** **New Resource → Public/Private Repository** → repositório `Mercattatech/Wise_site`, branch `main`, **Build Pack: Dockerfile**, porta **3000**.
+5. **Domínio:** em *Domains* coloque `https://www.wisemadness.org.br` (o Coolify emite o HTTPS/Let's Encrypt sozinho).
+6. **Variáveis de ambiente** (aba *Environment Variables*):
+
+   | Variável | Valor |
+   | --- | --- |
+   | `DATABASE_URL` | a Postgres URL (internal) do passo 3 |
+   | `PUBLIC_URL` | `https://www.wisemadness.org.br` |
+   | `ENCRYPTION_KEY` | gere com `openssl rand -base64 48` e **guarde uma cópia segura** |
+   | `ADMIN_EMAIL` | e-mail do primeiro administrador |
+   | `ADMIN_PASSWORD` | senha (mínimo 10 caracteres). **Apague depois do primeiro deploy** |
+   | `NODE_ENV` | `production` |
+
+7. **Volume dos arquivos enviados:** aba *Persistent Storage* → adicione um volume montado em **`/data`**. Sem ele, os PDFs enviados pelo painel somem a cada novo deploy.
+8. **Health check:** caminho `/healthz`. Clique em **Deploy**.
+9. **Backups:** no recurso PostgreSQL, ative *Backups* (agendado, com destino S3 se possível). Faça também backup do volume `/data`.
+
+Deploy automático: ative o *webhook* do GitHub no Coolify para publicar a cada push na `main`.
+
+### Primeiro acesso
+
+Abra `https://seu-dominio/#adm` e entre com `ADMIN_EMAIL`/`ADMIN_PASSWORD`. Depois **apague `ADMIN_PASSWORD`** das variáveis e use **Alterar senha** no painel.
+
+Comandos pelo terminal do contêiner (Coolify → app → *Terminal*):
+
+```bash
+npm run admin:criar -- outra.pessoa@wisemadness.com.br   # novo administrador
+npm run admin:senha -- adm@wisemadness.com.br            # redefinir senha (encerra as sessões)
+```
 
 ## Receber doações com o Asaas
 
-A página `#doe` leva o doador para a página de pagamento do Asaas (PIX, cartão ou boleto). O dinheiro cai direto na conta Asaas da Associação. O site nunca guarda dados de cartão.
+A página `#doe` leva o doador para a página de pagamento do Asaas (PIX, cartão ou boleto), e o dinheiro cai na conta Asaas da Associação. O site nunca guarda dados de cartão.
 
-A chave de API do Asaas **não fica no código nem no GitHub**. Ela é cadastrada pelo painel (`#adm` → **Doações (Asaas)**) e guardada criptografada no Supabase Vault. Nem o navegador nem os administradores conseguem lê-la depois de salva; só as Edge Functions.
+1. Garanta que `ENCRYPTION_KEY` está definida no servidor.
+2. No Asaas: **Integrações → Chaves de API → Gerar nova chave**.
+3. No site: `#adm` → **Doações (Asaas)** → cole a chave → **Testar e salvar chave**. O painel descobre sozinho se é de produção (`$aact_prod_`) ou testes (`$aact_hmlg_`). Comece pelo sandbox.
 
-**Configuração (uma vez):**
+A chave é testada no Asaas, criptografada (AES-256-GCM) e guardada no banco. Ela **nunca volta para o navegador**: o painel só mostra o final (••••1234). Para trocar, cole outra; para desligar as doações, **Remover chave**. Valores aceitos: R$ 5 a R$ 50.000; "Uma vez" cria cobrança avulsa e "Todo mês" cria assinatura.
 
-1. No SQL Editor do Supabase, rode `supabase/integracoes.sql` (depois de `schema.sql`).
-2. Publique as duas funções (Supabase CLI, `supabase link --project-ref SEU_REF`):
-
-   ```bash
-   supabase functions deploy asaas-admin
-   supabase functions deploy asaas-checkout --no-verify-jwt
-   ```
-
-   Opcional: `supabase secrets set ALLOWED_ORIGIN=https://wisemadness.org.br` para só aceitar chamadas do seu site.
-3. Preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY` em `config.js`.
-4. Entre em `#adm` → **Doações (Asaas)**, cole a chave (Asaas: **Integrações → Chaves de API**) e clique em **Testar e salvar chave**. O painel detecta sozinho se é chave de produção (`$aact_prod_`) ou de testes (`$aact_hmlg_`).
-
-A função aceita doações de R$ 5 a R$ 50.000. "Uma vez" cria cobrança avulsa; "Todo mês" cria assinatura mensal. Para trocar a chave, cole outra no painel; para desligar as doações, use **Remover chave**.
-
-**Alternativa sem Supabase: links fixos.** No Asaas, em **Cobranças → Links de pagamento**, crie um link avulso e um de assinatura mensal com o valor em branco e cole os endereços em `ASAAS_LINKS` no `config.js`. Nesse modo o valor escolhido no site não é repassado.
-
-## Manter o Supabase ativo (plano gratuito)
-
-O Supabase pausa projetos gratuitos após ~7 dias sem uso. Há duas proteções:
-
-1. **Visitas ao site:** toda vez que alguém abre o site, ele lê a Transparência no banco (isso já conta como atividade).
-2. **Rotina diária no GitHub** (`.github/workflows/supabase-keepalive.yml`): todo dia às 09:17 (Brasília) faz uma leitura leve no banco, mesmo que ninguém visite o site. Não precisa configurar nada além do `config.js`: a rotina lê `SUPABASE_URL` e `SUPABASE_ANON_KEY` de lá (valores públicos). Se preferir, crie secrets com esses nomes em **Settings → Secrets and variables → Actions**; eles têm prioridade.
-
-Para testar: aba **Actions → Supabase keepalive → Run workflow**. Se a rotina falhar (por exemplo, projeto já pausado), o GitHub envia e-mail para quem tem acesso ao repositório. Um projeto pausado precisa ser reativado manualmente no painel do Supabase (botão *Restore project*, possível por até 90 dias).
+> Se perder a `ENCRYPTION_KEY`, a chave do Asaas salva fica ilegível: basta colar a chave de novo no painel.
 
 ## Segurança
 
-Quem decide o que cada pessoa pode fazer é o banco (Row Level Security em `schema.sql`), não o JavaScript. Mesmo que alguém altere o código no navegador:
+- **Senhas** com scrypt; login limitado (10 tentativas / 15 min por IP); mesma resposta e mesmo tempo para e-mail inexistente.
+- **Sessão** em cookie `httpOnly`, `SameSite=Lax`, `Secure` em produção, 12 h; guardada no banco só como hash.
+- **CSRF:** toda escrita precisa vir do próprio site (checagem de `Origin`).
+- **API:** leitura da Transparência é pública; qualquer escrita, a ouvidoria e as chaves exigem administrador logado. Envio da ouvidoria e doações têm limite por IP.
+- **Arquivos:** só PDF/PNG/JPG/WebP até 20 MB, com conferência do conteúdo real; servidos com `nosniff`.
+- **Cabeçalhos** (Helmet): CSP, `frame-ancestors 'none'`, HSTS etc.
+- **Segredos** só em variáveis de ambiente; `.env` está no `.gitignore`.
 
-| Quem | Pode |
-| --- | --- |
-| Visitante | Ler a Transparência e os arquivos públicos; enviar manifestação na ouvidoria (só pela função `registrar_manifestacao`, que gera o protocolo) |
-| Usuário logado que não está em `admins` | O mesmo que o visitante |
-| Admin | Gravar e apagar itens da Transparência, enviar e apagar arquivos, ler e responder a ouvidoria |
-| Ninguém pelo site | Cadastrar admins ou apagar manifestações (só pelo painel do Supabase) |
+## Migrando dados do Supabase (se já houver conteúdo lá)
 
-Cada gravação registra `updated_by` (quem alterou) e `updated_at`.
-
-## Modelo de dados
-
-Tabela `transparencia (colecao, id, data jsonb)`, com `colecao` igual a:
-
-**parcerias**: `nome, num, tipo, esfera, orgao, area, objeto, assinatura, ini, fim, valor, contaBanco, contaAgencia, conta, alerta, pcStatus, pcPrevista, pcApresentada, pcResultado, ordem, docs[{nome,url}], repasses[{data,valor,extrato,relatorio}], pc[{ano,desc,url}]`
-
-**documentos**: `cat, ano, nome, url, validade, obs`
-
-**contas**: `grupo, uso, banco, agencia, conta, ordem`
-
-**dirigentes**: `nome, cargo, mandatoIni, mandatoFim, ordem`
-
-**unidades**: `codigo, nome, tipo, end, protegido, tel, email, hor, ordem`
-
-**transp / config**: `intro, financasNota, nota, atualizadoEm`
-
-Tabela `ouvidoria`: `protocolo, tipo, anonimo, nome, contato, msg, status, resposta, criado_em, atualizado_em`
-
-Arquivos ficam no bucket público `transparencia` (PDF, PNG, JPG, WEBP, até 20 MB).
-
-Datas em ISO (`AAAA-MM-DD`), valores em reais como número.
-
-## Pendências de conteúdo
-
-- Valores em revisão nos termos 3.316, 3.380, 3.317 e 3.379/2024 (marcados com `alerta`)
-- Chave PIX, cargos da diretoria, data de assinatura e objeto das 18 parcerias
-- Balanço de 2024 e validade das certidões
+O conteúdo inicial vem de `db/002_seed.sql`. Se já editou a Transparência no Supabase, exporte a tabela `transparencia` (colunas `colecao`, `id`, `data`) e importe na mesma tabela do novo banco; baixe também os arquivos do bucket `transparencia` para o volume `/data/uploads`, mantendo os nomes (os links nos itens passam a ser `/arquivos/<nome>`).

@@ -49,21 +49,37 @@ const SORTS = {
 };
 L.parcerias.sort(SORTS.parcerias);
 
-// ---------- Supabase ----------
+// ---------- API do servidor (Node.js + PostgreSQL) ----------
 // Leitura pública da Transparência; login, gravações, arquivos e ouvidoria só para admins.
-// Quem é admin é decidido no banco (tabela public.admins + RLS), não aqui.
-const CAP = { sb: null, session: null, email: '', canEdit: false, recovery: false, ready: false, listeners: [] };
+// Quem é admin é decidido no servidor (sessão em cookie httpOnly), não aqui.
+const CAP = { sb: false, session: null, email: '', canEdit: false, recovery: false, ready: false, listeners: [] };
 const onData = fn => CAP.listeners.push(fn);
 const emit = what => CAP.listeners.forEach(fn => { try { fn(what); } catch (e) { console.error(e); } });
-const BUCKET = 'transparencia';
 const MAX_UPLOAD = 20 * 1048576;
 const UPLOAD_TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 
-const sbErr = (error, fallback) => { const e = new Error(error && error.message || fallback || 'erro'); e.code = error && (error.code || error.statusCode) || 'erro'; e.raw = error; return e; };
+async function api(method, url, body, extra = {}) {
+  const opts = { method, credentials: 'same-origin', headers: Object.assign({ Accept: 'application/json' }, extra.headers || {}) };
+  if (body !== undefined) {
+    if (extra.raw) opts.body = body;
+    else { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
+  }
+  let r;
+  try { r = await fetch(url, opts); } catch (e) { const er = new Error('Sem conexão com o servidor.'); er.code = 'network'; throw er; }
+  let data = null;
+  try { data = await r.json(); } catch (e) { /* resposta sem corpo */ }
+  if (!r.ok) {
+    const er = new Error((data && data.error) || 'Erro ' + r.status);
+    er.code = r.status === 413 ? 'too_large' : r.status === 401 ? 'unauthorized' : r.status === 403 ? 'forbidden' : r.status === 429 ? 'rate_limit' : 'erro';
+    er.status = r.status;
+    throw er;
+  }
+  return data;
+}
 
 async function loadTransparencia() {
-  const { data, error } = await CAP.sb.from('transparencia').select('colecao,id,data');
-  if (error) { console.warn('transparencia', error.message); return; }
+  let data;
+  try { data = await api('GET', '/api/transparencia'); } catch (e) { console.warn('transparencia', e.message); return; }
   if (!data || !data.length) return; // banco vazio: segue com o conteúdo de reserva (data.js)
   COLS.forEach(c => {
     const rows = data.filter(r => r.colecao === c);
@@ -76,81 +92,65 @@ async function loadTransparencia() {
 
 async function loadOuvidoria() {
   if (!CAP.canEdit) { L.ouvidoria = []; return; }
-  const { data, error } = await CAP.sb.from('ouvidoria').select('*').order('criado_em', { ascending: false });
-  if (error) { console.warn('ouvidoria', error.message); return; }
-  L.ouvidoria = data.map(m => ({ id: m.id, protocolo: m.protocolo, tipo: m.tipo, anonimo: m.anonimo, nome: m.nome, contato: m.contato, msg: m.msg, criadoEm: m.criado_em, status: m.status, resposta: m.resposta }));
+  try {
+    const data = await api('GET', '/api/ouvidoria');
+    L.ouvidoria = data.map(m => ({ id: m.id, protocolo: m.protocolo, tipo: m.tipo, anonimo: m.anonimo, nome: m.nome, contato: m.contato, msg: m.msg, criadoEm: m.criado_em, status: m.status, resposta: m.resposta }));
+  } catch (e) { console.warn('ouvidoria', e.message); }
 }
 
-async function refreshAuth(session) {
-  CAP.session = session || null;
-  CAP.email = session && session.user ? session.user.email : '';
-  CAP.canEdit = false;
-  if (session) {
-    const { data, error } = await CAP.sb.rpc('is_admin');
-    CAP.canEdit = !error && data === true;
-  }
+async function refreshAuth() {
+  let me = { admin: false, email: '' };
+  try { me = await api('GET', '/api/auth/me'); } catch (e) { /* sem sessão */ }
+  CAP.session = me.admin ? { email: me.email } : null;
+  CAP.email = me.email || '';
+  CAP.canEdit = !!me.admin;
   await loadOuvidoria();
 }
 
 (async () => {
-  const cfg = window.WISE_CONFIG || {};
   try {
-    if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase) {
-      CAP.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-      const { data: { session } } = await CAP.sb.auth.getSession();
-      await Promise.all([loadTransparencia(), refreshAuth(session)]);
-      CAP.sb.auth.onAuthStateChange((event, s) => {
-        if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
-        if (event === 'PASSWORD_RECOVERY') { CAP.recovery = true; if (!/^#adm/.test(location.hash)) location.hash = 'adm'; }
-        // fora do callback, para não travar o cliente de auth
-        setTimeout(async () => { await refreshAuth(s); emit('auth'); }, 0);
-      });
-    }
-  } catch (e) { console.warn('supabase', e); }
+    await api('GET', '/healthz');
+    CAP.sb = true;
+    await Promise.all([loadTransparencia(), refreshAuth()]);
+  } catch (e) { console.warn('servidor', e.message); }
   CAP.ready = true;
   emit('ready');
 })();
 
 // ---------- login ----------
 async function signIn(email, password) {
-  const { error } = await CAP.sb.auth.signInWithPassword({ email, password });
-  if (error) throw sbErr(error);
+  await api('POST', '/api/auth/login', { email, password });
+  await refreshAuth(); emit('auth');
 }
-async function signOut() { await CAP.sb.auth.signOut(); }
-async function sendPasswordReset(email) {
-  const { error } = await CAP.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  if (error) throw sbErr(error);
+async function signOut() {
+  await api('POST', '/api/auth/logout', {});
+  await refreshAuth(); emit('auth');
 }
-async function setNewPassword(password) {
-  const { error } = await CAP.sb.auth.updateUser({ password });
-  if (error) throw sbErr(error);
+async function setNewPassword(atual, nova) {
+  await api('POST', '/api/auth/senha', { atual, nova });
   CAP.recovery = false;
 }
 
-// ---------- gravações (o banco recusa se não for admin) ----------
+// ---------- gravações (o servidor recusa se não for admin) ----------
 async function touchConfig() {
   const next = Object.assign({}, L.config, { atualizadoEm: new Date().toISOString() });
-  const { error } = await CAP.sb.from('transparencia').upsert({ colecao: 'transp', id: 'config', data: next });
-  if (error) throw sbErr(error);
+  await api('PUT', '/api/transparencia/transp/config', { data: next });
 }
 async function afterWrite(col) { await loadTransparencia(); emit(col); }
 async function saveItem(col, id, data) {
   const clean = JSON.parse(JSON.stringify(data)); delete clean.id;
-  const { error } = await CAP.sb.from('transparencia').upsert({ colecao: col, id, data: clean });
-  if (error) throw sbErr(error);
+  await api('PUT', `/api/transparencia/${col}/${encodeURIComponent(id)}`, { data: clean });
   await touchConfig();
   await afterWrite(col);
 }
 async function deleteItem(col, id) {
-  const { error } = await CAP.sb.from('transparencia').delete().match({ colecao: col, id });
-  if (error) throw sbErr(error);
+  await api('DELETE', `/api/transparencia/${col}/${encodeURIComponent(id)}`);
   await touchConfig();
   await afterWrite(col);
 }
 async function saveConfig(data) {
   const next = Object.assign({}, L.config, data, { atualizadoEm: new Date().toISOString() });
-  const { error } = await CAP.sb.from('transparencia').upsert({ colecao: 'transp', id: 'config', data: next });
-  if (error) throw sbErr(error);
+  await api('PUT', '/api/transparencia/transp/config', { data: next });
   await afterWrite('config');
 }
 
@@ -160,33 +160,31 @@ async function uploadFile(file) {
   if (file.size > MAX_UPLOAD) throw { code: 'too_large' };
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   if (!UPLOAD_TYPES[ext]) throw { code: 'unsupported_type' };
-  const name = new Date().toISOString().slice(0, 10) + '-' + Math.random().toString(36).slice(2, 10) + '-' + (slugify(file.name.replace(/\.[^.]+$/, '')) || 'arquivo') + '.' + ext;
-  const { error } = await CAP.sb.storage.from(BUCKET).upload(name, file, { contentType: UPLOAD_TYPES[ext], upsert: false });
-  if (error) throw sbErr(error);
-  const { data } = CAP.sb.storage.from(BUCKET).getPublicUrl(name);
-  return { url: data.publicUrl, assetId: name, sizeBytes: file.size };
+  return api('POST', '/api/arquivos', file, { raw: true, headers: { 'X-Filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
 }
 const ASSETS = {
-  async list() {
-    const { data, error } = await CAP.sb.storage.from(BUCKET).list('', { limit: 1000, sortBy: { column: 'created_at', order: 'asc' } });
-    if (error) throw sbErr(error);
-    const assets = data.filter(o => o.id).map(o => ({ id: o.name, url: CAP.sb.storage.from(BUCKET).getPublicUrl(o.name).data.publicUrl, contentType: (o.metadata && o.metadata.mimetype) || '', sizeBytes: (o.metadata && o.metadata.size) || 0, createdAt: o.created_at }));
-    return { assets, usage: { files: assets.length, bytes: assets.reduce((s, a) => s + a.sizeBytes, 0), maxBytes: 1024 * 1048576 } };
-  },
-  async delete(name) {
-    const { error } = await CAP.sb.storage.from(BUCKET).remove([name]);
-    if (error) throw sbErr(error);
-  },
+  async list() { return api('GET', '/api/arquivos'); },
+  async delete(name) { await api('DELETE', '/api/arquivos/' + encodeURIComponent(name)); },
 };
 
 // ---------- ouvidoria ----------
 async function registrarManifestacao(m) {
-  const { data, error } = await CAP.sb.rpc('registrar_manifestacao', { p_tipo: m.tipo, p_anonimo: m.anonimo, p_nome: m.nome, p_contato: m.contato, p_msg: m.msg });
-  if (error) throw sbErr(error);
-  return data;
+  const d = await api('POST', '/api/ouvidoria', { tipo: m.tipo, anonimo: m.anonimo, nome: m.nome, contato: m.contato, msg: m.msg });
+  return d.protocolo;
 }
 async function updateManifestacao(id, status, resposta) {
-  const { error } = await CAP.sb.from('ouvidoria').update({ status, resposta, atualizado_em: new Date().toISOString() }).eq('id', id);
-  if (error) throw sbErr(error);
+  await api('PATCH', '/api/ouvidoria/' + id, { status, resposta });
   await loadOuvidoria(); emit('ouvidoria');
 }
+
+// ---------- doações (Asaas) ----------
+async function criarDoacao(valor, frequencia) {
+  const d = await api('POST', '/api/doacoes/checkout', { valor, frequencia });
+  return d.url;
+}
+const asaasApi = {
+  status: () => api('GET', '/api/admin/asaas'),
+  salvar: chave => api('PUT', '/api/admin/asaas', { chave }),
+  testar: () => api('POST', '/api/admin/asaas/testar', {}),
+  remover: () => api('DELETE', '/api/admin/asaas'),
+};

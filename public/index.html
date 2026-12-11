@@ -405,8 +405,6 @@ details.faq p{margin:0 0 18px;color:var(--ink-2);max-width:68ch}
 </footer>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="box"><h3 id="mTitle"></h3><p id="mText"></p><button class="btn btn-dark btn-sm" type="button" id="mClose">Entendi</button></div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
-<script src="config.js"></script>
 <script src="data.js"></script>
 <script src="store.js"></script>
 <script src="admin.js"></script>
@@ -837,28 +835,14 @@ P.doe.after = () => {
     const val = v === 'outro' ? Number($('#otherV').value || 0) : v;
     if (!val || val < 5) return modal('Valor da doação', 'Informe um valor de pelo menos R$ 5.');
     const btn = $('#giveBtn'), txt = btn.textContent;
-    const cfg = window.WISE_CONFIG || {};
     const volta = () => { btn.disabled = false; btn.textContent = txt; };
     btn.disabled = true; btn.textContent = 'Abrindo pagamento seguro...';
     try {
-      let url = '';
-      if (cfg.SUPABASE_URL) {
-        const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/asaas-checkout`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', apikey: cfg.SUPABASE_ANON_KEY || '', Authorization: `Bearer ${cfg.SUPABASE_ANON_KEY || ''}` },
-          body: JSON.stringify({ valor: val, frequencia: fr === 'mensal' ? 'mensal' : 'unica' }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.url) throw new Error(d.error || 'Falha ao iniciar o pagamento.');
-        url = d.url;
-      } else {
-        url = (cfg.ASAAS_LINKS || {})[fr === 'mensal' ? 'mensal' : 'unica'] || '';
-      }
-      if (!url) { volta(); return modal('Doações em configuração', 'O pagamento online ainda não foi ativado neste site. Enquanto isso, doe por PIX com os dados desta página ou ligue para (14) 3208-7400.'); }
-      window.location.href = url;
+      window.location.href = await criarDoacao(val, fr === 'mensal' ? 'mensal' : 'unica');
     } catch (e) {
       volta();
-      modal('Não foi possível doar agora', (e && e.message) || 'Tente novamente em instantes ou doe por PIX.');
+      if (e.status === 503) return modal('Doações em configuração', 'O pagamento online ainda não foi ativado neste site. Enquanto isso, doe por PIX com os dados desta página ou ligue para (14) 3208-7400.');
+      modal('Não foi possível doar agora', e.message || 'Tente novamente em instantes ou doe por PIX.');
     }
   };
   $('#cpCnpj').onclick = async () => { try { await navigator.clipboard.writeText('13.890.668/0001-01'); $('#cpCnpj').textContent = 'CNPJ copiado'; } catch (e) { $('#cpCnpj').textContent = '13.890.668/0001-01'; } };

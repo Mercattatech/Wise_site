@@ -1,0 +1,157 @@
+// Testes de integração. Precisam de um Postgres vazio:
+//   TEST_DATABASE_URL=postgres://localhost/wise_test npm test
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://localhost/wise_test';
+process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wise-up-'));
+process.env.ENCRYPTION_KEY = 'x'.repeat(40);
+
+const { migrate, pool, query } = await import('../db.js');
+const { criarApp } = await import('../index.js');
+const { hashSenha, cifrar, decifrar } = await import('../security.js');
+
+let server, base;
+const EMAIL = 'teste@wisemadness.com.br', SENHA = 'senha-de-teste-123';
+let cookie = '';
+
+const call = async (method, url, body, headers = {}) => {
+  const r = await fetch(base + url, {
+    method, headers: { Origin: base, ...(cookie ? { Cookie: cookie } : {}), ...(body && !(body instanceof Buffer) ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: body === undefined ? undefined : body instanceof Buffer ? body : JSON.stringify(body),
+  });
+  const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+  let j = null; try { j = await r.json(); } catch { /* sem corpo */ }
+  return { status: r.status, json: j, headers: r.headers };
+};
+
+before(async () => {
+  await migrate();
+  await query('delete from admins');
+  await query('insert into admins (email, senha_hash) values ($1,$2)', [EMAIL, await hashSenha(SENHA)]);
+  server = criarApp().listen(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => { server.close(); await pool.end(); });
+
+test('saúde e dados públicos', async () => {
+  assert.equal((await call('GET', '/healthz')).status, 200);
+  const t = await call('GET', '/api/transparencia');
+  assert.equal(t.status, 200);
+  assert.ok(t.json.length > 10, 'seed da transparência carregado');
+});
+
+test('cabeçalhos de segurança', async () => {
+  const r = await call('GET', '/api/auth/me');
+  assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(r.headers.get('x-powered-by'), null);
+});
+
+test('escrita sem login é recusada', async () => {
+  cookie = '';
+  assert.equal((await call('PUT', '/api/transparencia/contas/x', { data: { a: 1 } })).status, 401);
+  assert.equal((await call('GET', '/api/ouvidoria')).status, 401);
+  assert.equal((await call('GET', '/api/arquivos')).status, 401);
+  assert.equal((await call('GET', '/api/admin/asaas')).status, 401);
+});
+
+test('login errado e certo', async () => {
+  assert.equal((await call('POST', '/api/auth/login', { email: EMAIL, password: 'errada-errada' })).status, 401);
+  assert.equal((await call('POST', '/api/auth/login', { email: 'nao@existe.com', password: 'qualquer-coisa' })).status, 401);
+  const ok = await call('POST', '/api/auth/login', { email: EMAIL, password: SENHA });
+  assert.equal(ok.status, 200);
+  assert.match(cookie, /^wm_sid=/);
+  const me = await call('GET', '/api/auth/me');
+  assert.equal(me.json.admin, true);
+});
+
+test('CSRF: origem estranha é bloqueada mesmo logado', async () => {
+  const r = await call('PUT', '/api/transparencia/contas/zz', { data: { a: 1 } }, { Origin: 'https://evil.example' });
+  assert.equal(r.status, 403);
+  const semOrigem = await fetch(base + '/api/transparencia/contas/zz', { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: '{"data":{"a":1}}' });
+  assert.equal(semOrigem.status, 403);
+});
+
+test('admin grava e apaga item da transparência', async () => {
+  assert.equal((await call('PUT', '/api/transparencia/contas/teste-1', { data: { nome: 'x' } })).status, 200);
+  assert.equal((await call('PUT', '/api/transparencia/invalida/teste-1', { data: {} })).status, 400);
+  assert.equal((await call('PUT', '/api/transparencia/contas/..%2Fx', { data: {} })).status, 400);
+  const t = await call('GET', '/api/transparencia');
+  assert.ok(t.json.find((r) => r.colecao === 'contas' && r.id === 'teste-1'));
+  assert.equal((await call('DELETE', '/api/transparencia/contas/teste-1')).status, 200);
+});
+
+test('upload: aceita PDF real, recusa disfarçado, serve e apaga', async () => {
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(100, 1)]);
+  const up = await call('POST', '/api/arquivos', pdf, { 'X-Filename': encodeURIComponent('Relatório 2025.pdf'), 'Content-Type': 'application/octet-stream' });
+  assert.equal(up.status, 200, JSON.stringify(up.json));
+  assert.match(up.json.url, /^\/arquivos\/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}-relatorio-2025\.pdf$/);
+  const got = await fetch(base + up.json.url);
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get('x-content-type-options'), 'nosniff');
+  const falso = await call('POST', '/api/arquivos', Buffer.from('<script>alert(1)</script>'), { 'X-Filename': 'x.pdf', 'Content-Type': 'application/octet-stream' });
+  assert.equal(falso.status, 400);
+  const exe = await call('POST', '/api/arquivos', pdf, { 'X-Filename': 'x.html', 'Content-Type': 'application/octet-stream' });
+  assert.equal(exe.status, 400);
+  const list = await call('GET', '/api/arquivos');
+  assert.equal(list.json.assets.length, 1);
+  assert.equal((await call('DELETE', '/api/arquivos/' + up.json.assetId)).status, 200);
+  assert.equal((await fetch(base + up.json.url)).status, 404);
+  assert.equal((await call('DELETE', '/api/arquivos/..%2F..%2Fetc%2Fpasswd')).status, 400);
+});
+
+test('ouvidoria: envio público, leitura só admin', async () => {
+  const anon = cookie; cookie = '';
+  const env = await call('POST', '/api/ouvidoria', { tipo: 'Elogio', anonimo: true, msg: 'Parabéns pelo trabalho' });
+  assert.equal(env.status, 200);
+  assert.match(env.json.protocolo, /^WM-\d{8}-[0-9A-F]{6}$/);
+  assert.equal((await call('POST', '/api/ouvidoria', { tipo: 'Inventado', msg: 'x' })).status, 400);
+  assert.equal((await call('GET', '/api/ouvidoria')).status, 401);
+  cookie = anon;
+  const lista = await call('GET', '/api/ouvidoria');
+  assert.equal(lista.status, 200);
+  const m = lista.json.find((x) => x.protocolo === env.json.protocolo);
+  assert.equal(m.nome, '');
+  assert.equal((await call('PATCH', '/api/ouvidoria/' + m.id, { status: 'Respondida', resposta: 'Obrigado!' })).status, 200);
+});
+
+test('Asaas: chave nunca volta; validações', async () => {
+  const st = await call('GET', '/api/admin/asaas');
+  assert.equal(st.json.configurada, false);
+  assert.equal((await call('PUT', '/api/admin/asaas', { chave: 'qualquer coisa' })).status, 400);
+  // Doação sem chave configurada
+  const d = await call('POST', '/api/doacoes/checkout', { valor: 50, frequencia: 'mensal' });
+  assert.equal(d.status, 503);
+  assert.equal((await call('POST', '/api/doacoes/checkout', { valor: 1, frequencia: 'unica' })).status, 400);
+  assert.equal((await call('POST', '/api/doacoes/checkout', { valor: 'abc' })).status, 400);
+});
+
+test('criptografia AES-GCM: ida e volta; adulteração falha', () => {
+  const segredo = '$aact_prod_abcdefghijklmnopqrstuvwxyz';
+  const c = cifrar(segredo);
+  assert.ok(!c.includes('aact'));
+  assert.equal(decifrar(c), segredo);
+  const partes = c.split('.'); partes[2] = Buffer.from('adulterado').toString('base64');
+  assert.throws(() => decifrar(partes.join('.')));
+});
+
+test('troca de senha exige a atual e encerra logout', async () => {
+  assert.equal((await call('POST', '/api/auth/senha', { atual: 'errada-errada', nova: 'nova-senha-123456' })).status, 400);
+  assert.equal((await call('POST', '/api/auth/senha', { atual: SENHA, nova: 'curta' })).status, 400);
+  assert.equal((await call('POST', '/api/auth/senha', { atual: SENHA, nova: 'nova-senha-123456' })).status, 200);
+  await call('POST', '/api/auth/logout', {});
+  assert.equal((await call('GET', '/api/auth/me')).json.admin, false);
+  assert.equal((await call('POST', '/api/auth/login', { email: EMAIL, password: SENHA })).status, 401);
+  assert.equal((await call('POST', '/api/auth/login', { email: EMAIL, password: 'nova-senha-123456' })).status, 200);
+});
+
+test('site estático é servido', async () => {
+  const r = await fetch(base + '/');
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /Wise Madness/);
+  assert.equal((await fetch(base + '/.env')).status, 404);
+  assert.equal((await fetch(base + '/server/db.js')).status, 404);
+});

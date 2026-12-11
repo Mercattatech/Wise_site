@@ -1,0 +1,30 @@
+# Desenvolvimento local: Postgres + app.   docker compose up --build   →   http://localhost:3000
+# (No Coolify você não precisa deste arquivo: crie o PostgreSQL como recurso e o app pelo Dockerfile.)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wise
+      POSTGRES_PASSWORD: wise
+      POSTGRES_DB: wise
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wise"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://wise:wise@db:5432/wise
+      PUBLIC_URL: http://localhost:3000
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-desenvolvimento-troque-esta-chave-por-uma-longa}
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-troque-esta-senha-123}
+      NODE_ENV: development
+    ports: ["3000:3000"]
+    volumes: [uploads:/data/uploads]
+volumes:
+  dbdata:
+  uploads:

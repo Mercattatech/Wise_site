@@ -183,9 +183,9 @@ const navActive = (h, r) => h === r || (r === 'adm-parcerias' && h.startsWith('a
 
 function gate() {
   if (!CAP.ready) return `<div class="gate"><h2>Verificando seu acesso…</h2><p class="muted">Isso leva poucos segundos.</p></div>`;
-  if (!CAP.sb) return `<div class="gate"><h2>Área administrativa indisponível</h2><p>O site ainda não está conectado ao banco de dados. Quem cuida do site precisa preencher o arquivo <code>config.js</code>.</p><a class="ab" href="#transparencia">Voltar para a Transparência</a></div>`;
-  if (CAP.recovery) return `<div class="gate"><h2>Crie uma nova senha</h2><p class="muted">Use pelo menos 10 caracteres.</p>
-    <form id="gNew" novalidate><div><label for="gPw1">Nova senha</label><input type="password" id="gPw1" autocomplete="new-password" minlength="10" required></div>
+  if (!CAP.sb) return `<div class="gate"><h2>Área administrativa indisponível</h2><p>Não foi possível falar com o servidor do site agora. Tente de novo em instantes; se continuar, avise quem cuida do site.</p><a class="ab" href="#transparencia">Voltar para a Transparência</a></div>`;
+  if (CAP.recovery) return `<div class="gate"><h2>Alterar senha</h2><p class="muted">Use pelo menos 10 caracteres.</p>
+    <form id="gNew" novalidate><div><label for="gPw0">Senha atual</label><input type="password" id="gPw0" autocomplete="current-password" required></div><div><label for="gPw1">Nova senha</label><input type="password" id="gPw1" autocomplete="new-password" minlength="10" required></div>
     <div><label for="gPw2">Repita a nova senha</label><input type="password" id="gPw2" autocomplete="new-password" required></div>
     <p class="err" id="gErr" role="alert"></p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="ab solid" type="submit" id="gBtn">Salvar nova senha</button>${CAP.session ? '<button class="ab" type="button" id="gCancel">Cancelar</button>' : ''}</div></form></div>`;
   if (!CAP.session) return `<div class="gate"><h2>Entrar</h2><p class="muted">Acesso restrito à equipe que administra a Transparência.</p>
@@ -216,31 +216,30 @@ function bindGate() {
       try { await signIn(email, pw); }
       catch (x) {
         btn.disabled = false; btn.textContent = 'Entrar';
-        const m = String(x.message || '');
-        err.textContent = /invalid login/i.test(m) ? 'E-mail ou senha incorretos.' : /not confirmed/i.test(m) ? 'Confirme seu e-mail antes de entrar.' : /rate|too many/i.test(m) ? 'Muitas tentativas. Aguarde alguns minutos.' : 'Não foi possível entrar agora. Tente de novo.';
+        err.textContent = x.code === 'rate_limit' ? 'Muitas tentativas. Aguarde alguns minutos.' : x.code === 'unauthorized' ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar agora. Tente de novo.';
         $('#gPw').value = ''; $('#gPw').focus();
       }
     };
     $('#gForgot').onclick = async () => {
       const email = $('#gEmail').value.trim();
       if (!email) { err.textContent = 'Digite seu e-mail acima e clique de novo em "Esqueci minha senha".'; $('#gEmail').focus(); return; }
-      try { await sendPasswordReset(email); } catch (x) { /* não revela se o e-mail existe */ }
       err.textContent = '';
-      toast('Se esse e-mail tiver acesso, enviamos um link para criar nova senha.');
+      toast('Para redefinir a senha, peça a quem administra o servidor do site (comando npm run admin:senha).');
     };
   }
   const nw = $('#gNew');
-  if (nw) $('#gPw1').focus();
+  if (nw) $('#gPw0').focus();
   const cancel = $('#gCancel');
   if (cancel) cancel.onclick = () => { CAP.recovery = false; emit('auth'); };
   if (nw) nw.onsubmit = async e => {
     e.preventDefault();
-    const a = $('#gPw1').value, b = $('#gPw2').value;
+    const a0 = $('#gPw0').value, a = $('#gPw1').value, b = $('#gPw2').value;
+    if (!a0) { err.textContent = 'Informe a senha atual.'; return; }
     if (a.length < 10) { err.textContent = 'A senha precisa ter pelo menos 10 caracteres.'; return; }
     if (a !== b) { err.textContent = 'As senhas não são iguais.'; return; }
     btn.disabled = true; err.textContent = '';
-    try { await setNewPassword(a); toast('Senha alterada.'); emit('auth'); }
-    catch (x) { btn.disabled = false; err.textContent = /different from the old/i.test(String(x.message)) ? 'A nova senha precisa ser diferente da anterior.' : /weak|short/i.test(String(x.message)) ? 'Senha fraca. Use uma senha mais longa.' : 'Não foi possível salvar. O link pode ter expirado: peça outro.'; }
+    try { await setNewPassword(a0, a); toast('Senha alterada.'); emit('auth'); }
+    catch (x) { btn.disabled = false; err.textContent = x.message || 'Não foi possível salvar agora.'; }
   };
 }
 
@@ -356,7 +355,7 @@ function bindForm(kind, id, isNew) {
       else { if (isNew) { data.ordem = data.ordem ?? 0; } await saveItem(COLLECTION_BY[kind], newId, data); }
       S_.dirty = false; S_.editing = false; toast('Salvo e publicado.');
       location.hash = kind === 'config' ? 'adm' : LIST_ROUTE[COLLECTION_BY[kind]];
-    } catch (err) { $('#aSave').disabled = false; $('#aMsg').textContent = err.code === 'invalid_argument' ? 'Sem permissão para salvar. Confira se você é editor do site.' : err.code === 'quota_exceeded' ? 'Limite de armazenamento atingido.' : 'Não foi possível salvar agora. Tente de novo.'; }
+    } catch (err) { $('#aSave').disabled = false; $('#aMsg').textContent = (err.code === 'unauthorized' || err.code === 'forbidden') ? 'Sua sessão expirou ou você não tem permissão. Entre de novo.' : 'Não foi possível salvar agora. Tente de novo.'; }
   };
   const del = $('#aDel');
   if (del) del.onclick = async () => {
@@ -371,17 +370,13 @@ function bindForm(kind, id, isNew) {
 let lastHash = '';
 
 // ---------- doações (Asaas) ----------
-// A chave é enviada UMA vez para a Edge Function "asaas-admin", que a testa e guarda criptografada
-// no Supabase Vault. Ela nunca volta para o navegador: aqui só aparece o final (••••1234).
+// A chave é enviada UMA vez para a API do servidor, que a testa e guarda criptografada
+// no banco do servidor. Ela nunca volta para o navegador: aqui só aparece o final (••••1234).
 async function asaasCall(acao, extra = {}) {
-  const { data, error } = await CAP.sb.functions.invoke('asaas-admin', { body: { acao, ...extra } });
-  if (error) {
-    let msg = 'Não foi possível falar com o servidor agora.';
-    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* mantém a mensagem padrão */ }
-    if (error.name === 'FunctionsFetchError') msg = 'A função "asaas-admin" não está publicada ainda. Veja o passo a passo abaixo.';
-    throw new Error(msg);
-  }
-  return data;
+  if (acao === 'status') return asaasApi.status();
+  if (acao === 'salvar') return asaasApi.salvar(extra.chave);
+  if (acao === 'testar') return asaasApi.testar();
+  if (acao === 'remover') return asaasApi.remover();
 }
 function doacoes() {
   return `<h2>Doações (Asaas)</h2>
@@ -392,7 +387,7 @@ function doacoes() {
     <form id="asForm" autocomplete="off">
       <label class="l" for="asKey">Cole a chave de API do Asaas</label>
       <input id="asKey" type="password" name="asaas-chave" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="$aact_..." style="width:100%;font:inherit;padding:11px 12px;border:1.5px solid #C9CED4;border-radius:10px">
-      <p class="hint">No Asaas: <b>Integrações → Chaves de API → Gerar nova chave</b>. A chave é testada no Asaas, guardada criptografada e <b>nunca mais é exibida</b>, nem para você. Para trocar, cole uma nova. Chaves de teste (<code>$aact_hmlg_</code>) funcionam no modo de testes do Asaas.</p>
+      <p class="hint">No Asaas: <b>Integrações → Chaves de API → Gerar nova chave</b>. A chave é testada no Asaas, guardada criptografada no banco do servidor e <b>nunca mais é exibida</b>, nem para você. Para trocar, cole uma nova. Chaves de teste (<code>$aact_hmlg_</code>) funcionam no modo de testes do Asaas.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="ab solid" type="submit" id="asSave">Testar e salvar chave</button>
         <button class="ab" type="button" id="asTest" hidden>Testar conexão</button>
@@ -410,8 +405,8 @@ function doacoes() {
   </fieldset>
   <fieldset><legend>Segurança</legend>
     <ul style="margin:0;padding-left:20px;line-height:1.8">
-      <li>A chave fica no cofre criptografado do Supabase, fora do código e do repositório.</li>
-      <li>Só administradores cadastrados conseguem trocar ou remover a chave, e ninguém consegue lê-la.</li>
+      <li>A chave fica criptografada (AES-256) no banco, aberta só com a ENCRYPTION_KEY do servidor, fora do código e do repositório.</li>
+      <li>Só administradores logados conseguem trocar ou remover a chave, e ninguém consegue lê-la.</li>
       <li>Se suspeitar de vazamento, gere uma nova chave no Asaas, cole aqui e desative a antiga lá.</li>
     </ul>
   </fieldset>
@@ -422,7 +417,7 @@ async function bindDoacoes() {
   const show = d => {
     const ok = d && d.configurada;
     st.innerHTML = ok
-      ? `<span class="pill ok">Conectado</span> &nbsp;Ambiente: <b>${d.ambiente === 'sandbox' ? 'testes (sandbox)' : 'produção'}</b> · chave terminada em <b>••••${esc(d.ultimos4)}</b><br><small class="muted">Atualizada em ${esc(fmtDT(d.atualizado_em))} por ${esc(d.atualizado_por || '—')}</small>${d.ambiente === 'sandbox' ? '<br><small style="color:var(--red-d)">Modo de testes: as doações não são reais. Troque por uma chave de produção para receber de verdade.</small>' : ''}`
+      ? `<span class="pill ok">Conectado</span> &nbsp;Ambiente: <b>${d.ambiente === 'sandbox' ? 'testes (sandbox)' : 'produção'}</b> · chave terminada em <b>••••${esc(d.ultimos4)}</b><br><small class="muted">Atualizada em ${esc(fmtDT(d.atualizado_em))} por ${esc(d.atualizado_por || '—')}</small>${d.criptografiaAtiva === false ? '<br><small style="color:var(--red-d)">Defina a variável ENCRYPTION_KEY (32+ caracteres) no servidor para poder salvar a chave.</small>' : ''}${d.ambiente === 'sandbox' ? '<br><small style="color:var(--red-d)">Modo de testes: as doações não são reais. Troque por uma chave de produção para receber de verdade.</small>' : ''}`
       : '<span class="pill warn">Não conectado</span> &nbsp;O botão Doar do site ainda não funciona.';
     $('#asTest').hidden = !ok; $('#asDel').hidden = !ok;
   };
