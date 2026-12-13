@@ -2,6 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { migrate, pool, query } from './db.js';
 import { carregarSessao, hashSenha, limparSessoesExpiradas, mesmaOrigem, senhaForte } from './security.js';
@@ -73,6 +74,20 @@ export function criarApp() {
   }));
 
   // Site estático
+  // Página inicial: os scripts ganham ?v=<hash do conteúdo>. Quando um arquivo muda, a URL muda e o
+  // navegador nunca fica preso a uma cópia antiga (foi o que causou "criarPix is not defined").
+  const paginaInicial = () => {
+    const lê = (f) => fs.readFileSync(path.join(PUBLIC_DIR, f));
+    let html = lê('index.html').toString('utf8');
+    for (const f of ['data.js', 'store.js', 'admin.js']) {
+      const v = crypto.createHash('sha1').update(lê(f)).digest('hex').slice(0, 10);
+      html = html.replace(`src="${f}"`, `src="${f}?v=${v}"`);
+    }
+    return html;
+  };
+  const htmlInicial = paginaInicial(); // arquivos não mudam enquanto o servidor está de pé
+  app.get(['/', '/index.html'], (_req, res) => { res.set('Cache-Control', 'no-cache').type('html').send(htmlInicial); });
+
   // HTML/JS/CSS sempre revalidados (ETag): quem já visitou recebe a versão nova logo após cada deploy.
   // Imagens podem ficar em cache por mais tempo.
   app.use(express.static(PUBLIC_DIR, {

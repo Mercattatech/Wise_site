@@ -262,6 +262,8 @@ test('site estático é servido', async () => {
   const r = await fetch(base + '/');
   assert.equal(r.status, 200);
   assert.match(await r.text(), /Wise Madness/);
+  const home = await (await fetch(base + '/')).text();
+  assert.match(home, /src="store\.js\?v=[0-9a-f]{10}"/); // URL muda quando o arquivo muda
   const js = await fetch(base + '/store.js');
   assert.equal(js.headers.get('cache-control'), 'no-cache'); // JS nunca fica preso no cache do navegador
   assert.equal((await fetch(base + '/.env')).status, 404);
