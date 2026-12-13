@@ -855,12 +855,10 @@ P.doe = () => `
   <div>
     <h1>Doe para transformar a vida de crianças e jovens em Bauru</h1>
     <p class="lead">Sua contribuição mantém oficinas, alimentação, materiais e o cuidado diário nas sete unidades da Wise.</p>
-    <div class="pix" style="margin-top:32px;color:var(--ink)">
-      <b>Doe por PIX com QR Code</b>
-      <p class="key" style="font-size:1.25rem">Escolha o valor, toque em "Pagar com PIX" e leia o QR Code ou copie o código.</p>
-      <p class="small" style="margin-bottom:14px">O PIX é gerado pelo Asaas e cai direto na conta da <b>Associação Wise Madness</b>, CNPJ <b>13.890.668/0001-01</b>. Confira o favorecido antes de confirmar no app do seu banco.</p>
-      <button class="copy" type="button" id="cpCnpj">Copiar CNPJ</button>
-    </div>
+    <figure class="gphoto" style="margin:32px 0 0">
+      <img src="img/sobre.jpg" alt="Crianças e adolescentes da Wise Madness dançando em apresentação, com camisetas vermelhas" style="width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:var(--r);display:block" loading="lazy">
+      <figcaption class="small" style="margin-top:10px;color:#FFE7E5">Associação Wise Madness · CNPJ 13.890.668/0001-01 · Bauru, SP</figcaption>
+    </figure>
   </div>
   <div class="gbox" id="gbox">
     <div class="seg" role="group" aria-label="Frequência" style="width:100%"><button type="button" data-fr="única" aria-pressed="${give.fr === 'única'}" style="flex:1">Uma vez</button><button type="button" data-fr="mensal" aria-pressed="${give.fr === 'mensal'}" style="flex:1">Todo mês</button></div>
@@ -871,7 +869,7 @@ P.doe = () => `
     <button class="btn" style="width:100%;font-size:1.05rem;margin-top:10px;background:#fff;border:2px solid var(--ink);color:var(--ink)" type="button" id="pixBtn">Pagar com PIX (QR Code)</button>
     <p class="small muted" id="pixNote" style="margin:8px 0 0"></p>
     <div id="pixBox" hidden></div>
-    <p class="small muted" style="margin:14px 0 0">O primeiro botão leva à página segura do Asaas (cartão, PIX ou boleto). O segundo gera aqui mesmo o QR Code PIX. Os dois caem direto na conta da Associação Wise Madness.</p>
+    <p class="small muted" style="margin:14px 0 0">O primeiro botão leva à página segura do Asaas (cartão, PIX ou boleto). O segundo gera aqui mesmo o QR Code PIX. Os dois caem direto na conta da Associação Wise Madness (CNPJ 13.890.668/0001-01).</p>
   </div>
 </div></div>
 <section class="block"><div class="wrap cols2">
@@ -934,7 +932,6 @@ P.doe.after = () => {
       else modal('Não foi possível gerar o PIX', e.message || 'Tente novamente em instantes.');
     } finally { btn.disabled = false; btn.textContent = txt; }
   };
-  $('#cpCnpj').onclick = async () => { try { await navigator.clipboard.writeText('13.890.668/0001-01'); $('#cpCnpj').textContent = 'CNPJ copiado'; } catch (e) { $('#cpCnpj').textContent = '13.890.668/0001-01'; } };
 };
 
 P.contato = () => `

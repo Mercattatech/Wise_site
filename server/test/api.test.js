@@ -262,6 +262,8 @@ test('site estático é servido', async () => {
   const r = await fetch(base + '/');
   assert.equal(r.status, 200);
   assert.match(await r.text(), /Wise Madness/);
+  const js = await fetch(base + '/store.js');
+  assert.equal(js.headers.get('cache-control'), 'no-cache'); // JS nunca fica preso no cache do navegador
   assert.equal((await fetch(base + '/.env')).status, 404);
   assert.equal((await fetch(base + '/server/db.js')).status, 404);
 });

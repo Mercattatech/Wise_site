@@ -73,9 +73,11 @@ export function criarApp() {
   }));
 
   // Site estático
+  // HTML/JS/CSS sempre revalidados (ETag): quem já visitou recebe a versão nova logo após cada deploy.
+  // Imagens podem ficar em cache por mais tempo.
   app.use(express.static(PUBLIC_DIR, {
-    index: 'index.html', dotfiles: 'deny', maxAge: '1h',
-    setHeaders: (res, file) => { if (file.endsWith('.html')) res.set('Cache-Control', 'no-cache'); },
+    index: 'index.html', dotfiles: 'deny', maxAge: '7d',
+    setHeaders: (res, file) => { if (/\.(html|js|css|json)$/.test(file)) res.set('Cache-Control', 'no-cache'); },
   }));
 
   // Tratamento de erros: nunca expõe detalhes internos.
