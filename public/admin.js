@@ -79,7 +79,7 @@ table.at small{color:var(--muted);display:block}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-const NAV = [['adm', 'Painel'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da página'], ['-'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-doacoes', 'Doações (Asaas)'], ['adm-arquivos', 'Arquivos enviados']];
+const NAV = [['adm', 'Painel'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da página'], ['-'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-recebidas', 'Painel de doações'], ['adm-doacoes', 'Integração Asaas'], ['adm-arquivos', 'Arquivos enviados']];
 const COLLECTION_BY = { parceria: 'parcerias', documento: 'documentos', conta: 'contas', dirigente: 'dirigentes', unidade: 'unidades' };
 const LIST_ROUTE = { parcerias: 'adm-parcerias', documentos: 'adm-documentos', contas: 'adm-contas', dirigentes: 'adm-diretoria', unidades: 'adm-unidades' };
 
@@ -414,7 +414,7 @@ function doacoes() {
       <p class="err" id="asHookErr" role="alert" style="color:var(--red-d);margin:12px 0 0"></p>
     </form>
   </fieldset>
-  <fieldset><legend>Doações recebidas</legend><div id="asDon" class="muted">Carregando…</div></fieldset>
+  <fieldset><legend>Doações recebidas</legend><p style="margin:0">Totais por dia, mês e ano, e a escolha de publicar na Transparência, estão no <a class="link" href="#adm-recebidas">Painel de doações</a>.</p></fieldset>
   <fieldset><legend>Como as doações chegam</legend>
     <ol style="margin:0;padding-left:20px;line-height:1.8">
       <li>A pessoa escolhe o valor em <a class="link" href="#doe">/#doe</a> e clica em <b>Doar</b>.</li>
@@ -463,18 +463,6 @@ async function bindDoacoes() {
     try { await asaasCall('remover'); toast('Chave removida.'); await refresh(); } catch (e) { toast(e.message, true); }
   };
   $('#asHook').textContent = location.origin + '/api/asaas/webhook';
-  const BRL = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const STATUS_PT = { RECEIVED: 'Recebida', CONFIRMED: 'Confirmada', RECEIVED_IN_CASH: 'Recebida', PENDING: 'Aguardando', OVERDUE: 'Vencida', REFUNDED: 'Estornada', REFUND_REQUESTED: 'Estorno pedido', CHARGEBACK_REQUESTED: 'Contestada', DELETED: 'Cancelada' };
-  const FORMA_PT = { PIX: 'PIX', CREDIT_CARD: 'Cartão', BOLETO: 'Boleto' };
-  const doacoesLista = async () => {
-    const box = $('#asDon');
-    try {
-      const { doacoes, resumo } = await asaasApi.doacoes();
-      box.className = '';
-      box.innerHTML = `<p style="margin:0 0 12px"><b>${BRL(resumo.total)}</b> recebidos em <b>${resumo.pagas}</b> doações${resumo.pendentes ? ` · ${resumo.pendentes} aguardando pagamento` : ''}</p>` +
-        (doacoes.length ? `<table class="at"><thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Tipo</th><th>Situação</th></tr></thead><tbody>${doacoes.map(d => `<tr><td>${esc(fmtDT(d.paga_em || d.criada_em || d.atualizado_em))}</td><td>${BRL(d.valor)}</td><td>${esc(FORMA_PT[d.forma] || d.forma || '–')}</td><td>${d.recorrente ? 'Mensal' : 'Única'}</td><td>${esc(STATUS_PT[d.status] || d.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:0">Nenhuma doação registrada ainda. Elas aparecem aqui quando o Asaas avisar o site (veja o webhook acima).</p>');
-    } catch (e) { box.textContent = 'Não foi possível carregar as doações agora.'; }
-  };
   $('#asHookForm').onsubmit = async ev => {
     ev.preventDefault(); const er = $('#asHookErr'); er.textContent = '';
     const v = $('#asHookTk').value.trim(); if (!v) { er.textContent = 'Cole o token do webhook.'; return; }
@@ -486,8 +474,64 @@ async function bindDoacoes() {
     if (!(await confirmBox('Remover o token do webhook?', 'O site deixa de registrar as doações confirmadas até você cadastrar outro.', 'Remover', true))) return;
     try { await asaasApi.removerWebhook(); toast('Token removido.'); await refresh(); } catch (e) { toast(e.message, true); }
   };
-  doacoesLista();
   refresh();
+}
+
+
+// ---------- painel de doações (por dia / mês / ano) e publicação na Transparência ----------
+let recView = 'mes';
+function recebidas() {
+  return `<h2>Painel de doações</h2>
+<p class="sub">Quanto a Wise recebeu de doações pelo site, confirmado pelo Asaas. Estornos e doações pendentes não entram na conta.</p>
+<div class="ak" id="rkpi"><div><b>–</b><span>hoje</span></div><div><b>–</b><span>neste mês</span></div><div><b>–</b><span>neste ano</span></div><div><b>–</b><span>no total</span></div></div>
+<fieldset class="pubbox" style="border:1px solid var(--line);border-radius:14px;padding:18px 22px;margin:0 0 28px">
+  <legend style="font-family:var(--display);font-size:1.25rem;padding:0 8px">Transparência</legend>
+  <p style="margin:0 0 12px">Decida se o resumo de doações aparece para o público na página <b>Transparência → Doações recebidas</b>. Só aparecem totais, nunca nomes ou dados de quem doou.</p>
+  <label style="display:flex;gap:10px;align-items:center;font-weight:600;margin-bottom:8px"><input type="checkbox" id="pubAtivo"> <span id="pubTxt">Publicar na Transparência</span></label>
+  <label style="display:flex;gap:10px;align-items:center;margin:0 0 12px 0"><input type="checkbox" id="pubDia"> Mostrar também os totais por dia (mais detalhado; em dias de poucas doações permite deduzir valores individuais)</label>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="ab solid" type="button" id="pubSave">Salvar</button><span id="pubSt" class="muted"></span><a class="link" href="#transparencia-doacoes" target="_blank" rel="noopener">Ver como o público vê</a></div>
+</fieldset>
+<div class="adm-bar"><div class="chips" id="rvChips" role="group" aria-label="Período" style="margin:0">${[['dia', 'Por dia (31 dias)'], ['mes', 'Por mês (12 meses)'], ['ano', 'Por ano']].map(([k, t]) => `<button class="chip" type="button" data-v="${k}" aria-pressed="${k === recView}">${t}</button>`).join('')}</div><button class="ab" type="button" id="rvCsv">Baixar CSV</button></div>
+<div id="rvBody" class="muted">Carregando…</div>`;
+}
+async function bindRecebidas() {
+  const BRLx = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  let dados = null;
+  const draw = () => { if (dados) $('#rvBody').innerHTML = graficoDoacoes(dados.serie, dados.agrupar, true); };
+  const load = async () => {
+    $('#rvBody').textContent = 'Carregando…';
+    try {
+      dados = await asaasApi.resumo(recView, recView === 'dia' ? 31 : recView === 'mes' ? 12 : undefined);
+      const k = dados.kpis;
+      $('#rkpi').innerHTML = `<div><b>${BRLx(k.hoje)}</b><span>hoje</span></div><div><b>${BRLx(k.mes)}</b><span>neste mês</span></div><div><b>${BRLx(k.ano)}</b><span>neste ano</span></div><div><b>${BRLx(k.total)}</b><span>no total · ${k.pagas} doações${k.pendentes ? ` · ${k.pendentes} aguardando pagamento` : ''}</span></div>`;
+      $('#rvBody').className = ''; draw();
+    } catch (e) { $('#rvBody').textContent = 'Não foi possível carregar os valores agora.'; }
+  };
+  document.querySelectorAll('#rvChips .chip').forEach(c => c.onclick = () => { recView = c.dataset.v; document.querySelectorAll('#rvChips .chip').forEach(x => x.setAttribute('aria-pressed', x === c)); load(); });
+  $('#rvCsv').onclick = () => {
+    if (!dados) return;
+    const linhas = [['periodo', 'total', 'doacoes', 'unicas', 'mensais'], ...dados.serie.map(x => [x.periodo, String(x.total).replace('.', ','), x.qtd, String(x.unica).replace('.', ','), String(x.mensal).replace('.', ',')])];
+    const blob = new Blob(['\ufeff' + linhas.map(l => l.join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `doacoes-por-${recView}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  };
+  // publicação na Transparência
+  const st = $('#pubSt');
+  const sync = () => { $('#pubDia').disabled = !$('#pubAtivo').checked; };
+  $('#pubAtivo').onchange = sync;
+  try {
+    const p = await asaasApi.publicacao();
+    $('#pubAtivo').checked = p.ativo; $('#pubDia').checked = p.mostrarDia; sync();
+    st.innerHTML = p.ativo ? '<span class="pill ok">Publicado</span>' : '<span class="pill off">Não publicado</span>';
+  } catch (e) { st.textContent = 'Não foi possível ler a configuração.'; }
+  $('#pubSave').onclick = async () => {
+    const b = $('#pubSave'); b.disabled = true;
+    try {
+      const p = await asaasApi.salvarPublicacao($('#pubAtivo').checked, $('#pubAtivo').checked && $('#pubDia').checked);
+      st.innerHTML = p.ativo ? '<span class="pill ok">Publicado</span>' : '<span class="pill off">Não publicado</span>';
+      toast(p.ativo ? 'Doações publicadas na Transparência.' : 'Doações ocultadas da Transparência.');
+    } catch (e) { toast(e.message || 'Não foi possível salvar.', true); } finally { b.disabled = false; }
+  };
+  load();
 }
 
 const ADM = window.ADM = {
@@ -517,7 +561,7 @@ const ADM = window.ADM = {
       'adm-contas': () => simpleList('Contas bancárias', 'Contas de doações, recursos próprios e projetos incentivados. As contas das parcerias são editadas em cada parceria.', 'conta', L.contas, ['Grupo', 'Uso', 'Banco', 'Agência', 'Conta'], r => [esc(r.grupo), `<b>${esc(r.uso)}</b>`, esc(r.banco), esc(r.agencia), esc(r.conta)]),
       'adm-diretoria': () => simpleList('Diretoria', 'Dirigentes eleitos, com cargo e mandato.', 'dirigente', L.dirigentes, ['Nome', 'Cargo', 'Mandato'], r => [`<b>${esc(r.nome)}</b>`, r.cargo ? esc(r.cargo) : '<span class="pill warn">Informar</span>', r.mandatoIni ? `${dt(r.mandatoIni)}${r.mandatoFim ? ' a ' + dt(r.mandatoFim) : ''}` : '–']),
       'adm-unidades': () => simpleList('Unidades', 'Unidades de atendimento e sede.', 'unidade', L.unidades, ['Código', 'Nome', 'Telefone', 'Endereço'], r => [esc(r.codigo), `<b>${esc(r.nome)}</b><small>${esc(r.tipo)}</small>`, esc(r.tel), r.protegido ? '<span class="pill off">Oculto</span>' : esc(r.end)]),
-      'adm-ouvidoria': ouvidoria, 'adm-doacoes': doacoes, 'adm-arquivos': arquivos,
+      'adm-ouvidoria': ouvidoria, 'adm-doacoes': doacoes, 'adm-recebidas': recebidas, 'adm-arquivos': arquivos,
     };
     return shell(h, (views[h] || painel)());
   },
@@ -535,6 +579,7 @@ const ADM = window.ADM = {
     });
     if (h === 'adm-arquivos') loadAssets();
     if (h === 'adm-doacoes') bindDoacoes();
+    if (h === 'adm-recebidas') bindRecebidas();
   },
 };
 

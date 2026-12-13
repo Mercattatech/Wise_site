@@ -38,7 +38,7 @@ function seedData() {
 }
 
 // Estado vivo usado pelas páginas
-const L = Object.assign(seedData(), { source: 'site atual', ouvidoria: [] });
+const L = Object.assign(seedData(), { source: 'site atual', ouvidoria: [], doacoes: { ativo: false } });
 const COLS = ['parcerias', 'documentos', 'contas', 'dirigentes', 'unidades'];
 const SORTS = {
   parcerias: (a, b) => (b.ini || '').localeCompare(a.ini || ''),
@@ -90,6 +90,11 @@ async function loadTransparencia() {
   L.source = 'banco';
 }
 
+// Resumo público das doações (só vem preenchido se o administrador ativou na área administrativa)
+async function loadDoacoesPublicas() {
+  try { L.doacoes = await api('GET', '/api/transparencia/doacoes'); } catch (e) { L.doacoes = { ativo: false }; }
+}
+
 async function loadOuvidoria() {
   if (!CAP.canEdit) { L.ouvidoria = []; return; }
   try {
@@ -111,7 +116,7 @@ async function refreshAuth() {
   try {
     await api('GET', '/healthz');
     CAP.sb = true;
-    await Promise.all([loadTransparencia(), refreshAuth()]);
+    await Promise.all([loadTransparencia(), loadDoacoesPublicas(), refreshAuth()]);
   } catch (e) { console.warn('servidor', e.message); }
   CAP.ready = true;
   emit('ready');
@@ -190,4 +195,7 @@ const asaasApi = {
   salvarWebhook: token => api('PUT', '/api/admin/asaas/webhook', { token }),
   removerWebhook: () => api('DELETE', '/api/admin/asaas/webhook'),
   doacoes: () => api('GET', '/api/admin/asaas/doacoes'),
+  resumo: (agrupar, n) => api('GET', `/api/admin/asaas/resumo?agrupar=${agrupar}${n ? '&n=' + n : ''}`),
+  publicacao: () => api('GET', '/api/admin/asaas/publicacao'),
+  salvarPublicacao: (ativo, mostrarDia) => api('PUT', '/api/admin/asaas/publicacao', { ativo, mostrarDia }),
 };

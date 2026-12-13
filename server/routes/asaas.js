@@ -3,6 +3,7 @@ import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { query } from '../db.js';
 import { cifrar, criptografiaAtiva, decifrar, exigirAdmin } from '../security.js';
+import { kpis, lerPublicacao, serie } from '../doacoes.js';
 
 // Integração com o Asaas. A chave nunca é devolvida ao navegador: fica criptografada no banco
 // (AES-256-GCM, chave mestra = variável ENCRYPTION_KEY do servidor).
@@ -103,6 +104,32 @@ admin.put('/webhook', async (req, res, next) => {
 
 admin.delete('/webhook', async (_req, res, next) => {
   try { await query("delete from integracoes where nome = 'asaas_webhook'"); res.json({ ok: true }); } catch (e) { next(e); }
+});
+
+// Painel: totais e série por dia / mês / ano
+admin.get('/resumo', async (req, res, next) => {
+  try {
+    const agrupar = ['dia', 'mes', 'ano'].includes(req.query.agrupar) ? req.query.agrupar : 'mes';
+    res.set('Cache-Control', 'no-store');
+    res.json({ agrupar, serie: await serie(agrupar, req.query.n), kpis: await kpis() });
+  } catch (e) { next(e); }
+});
+
+// O administrador decide se o resumo aparece na Transparência
+admin.get('/publicacao', async (_req, res, next) => {
+  try { res.set('Cache-Control', 'no-store'); res.json(await lerPublicacao()); } catch (e) { next(e); }
+});
+admin.put('/publicacao', async (req, res, next) => {
+  try {
+    const ativo = req.body?.ativo === true;
+    const mostrarDia = req.body?.mostrarDia === true;
+    await query(
+      `insert into transparencia (colecao, id, data, updated_by) values ('transp', 'doacoes', $1, $2)
+       on conflict (colecao, id) do update set data = excluded.data, updated_at = now(), updated_by = excluded.updated_by`,
+      [JSON.stringify({ ativo, mostrarDia }), req.admin.id],
+    );
+    res.json(await lerPublicacao());
+  } catch (e) { next(e); }
 });
 
 // Doações recebidas (alimentadas pelo webhook)

@@ -180,6 +180,19 @@ footer.site .legal{border-top:1px solid rgba(255,255,255,.14);padding-top:28px;d
 @media (max-width:1000px){footer.site .cols{grid-template-columns:1fr 1fr;gap:48px 40px}}
 @media (max-width:640px){footer.site{padding:64px 0 28px}footer.site .cols{grid-template-columns:1fr;gap:40px}footer.site .faixa{flex-direction:column;align-items:flex-start;margin-top:48px}footer.site .selos{flex-wrap:wrap}}
 
+/* gráfico de doações (público e painel) */
+.bars{display:flex;align-items:flex-end;gap:4px;height:190px;padding:8px 0 0;border-bottom:2px solid var(--ink);margin:18px 0 6px}
+.bars .b{flex:1;min-width:6px;background:var(--red);border-radius:4px 4px 0 0;position:relative;min-height:2px}
+.bars .b.z{background:var(--line)}
+.bars .b:hover{background:var(--red-d)}
+.bars .b span{display:none;position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:.78rem;padding:4px 8px;border-radius:6px;white-space:nowrap;margin-bottom:6px;z-index:3}
+.bars .b:hover span,.bars .b:focus span{display:block}
+.barlbl{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;margin-bottom:20px}
+table.dtab{width:100%;border-collapse:collapse;font-size:.95rem}
+table.dtab th{text-align:left;font-size:.82rem;color:var(--muted);padding:8px 10px;border-bottom:2px solid var(--ink)}
+table.dtab td{padding:10px;border-bottom:1px solid var(--line)}
+table.dtab .r{text-align:right}
+
 /* cabeçalho de página interna */
 .phead{background:var(--soft);padding:64px 0 48px;border-bottom:1px solid var(--line)}
 .phead.red{background:var(--red);color:#fff;border:0}
@@ -604,11 +617,11 @@ P.parceiros = () => {
 };
 
 // ---------- transparência ----------
-const TNAV = [['transparencia', 'Visão geral'], ['transparencia-parcerias', 'Parcerias públicas'], ['transparencia-financas', 'Balanços e auditoria'], ['transparencia-documentos', 'Documentos e certidões'], ['transparencia-contas', 'Contas bancárias'], ['transparencia-dirigentes', 'Diretoria e unidades'], ['ouvidoria', 'Ouvidoria']];
+const TNAV = [['transparencia', 'Visão geral'], ['transparencia-parcerias', 'Parcerias públicas'], ['transparencia-financas', 'Balanços e auditoria'], ['transparencia-documentos', 'Documentos e certidões'], ['transparencia-contas', 'Contas bancárias'], ['transparencia-dirigentes', 'Diretoria e unidades'], ['transparencia-doacoes', 'Doações recebidas'], ['ouvidoria', 'Ouvidoria']];
 const fmtDT = iso => { if (!iso) return '–'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString('pt-BR') + ', ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const tshell = (route, title, lead, body) => `${phead('<a href="#transparencia">Transparência</a>', title, lead, 'dark')}
 <div class="wrap tlayout" style="padding-left:24px;padding-right:24px">
-  <nav class="tnav" aria-label="Transparência">${TNAV.map(([r, t]) => `<a href="#${r}" ${r === route ? 'aria-current="page"' : ''}>${t}</a>`).join('')}<p class="upd">Última atualização: ${fmtDT(L.config.atualizadoEm)}</p></nav>
+  <nav class="tnav" aria-label="Transparência">${TNAV.filter(([r]) => r !== 'transparencia-doacoes' || (L.doacoes && L.doacoes.ativo)).map(([r, t]) => `<a href="#${r}" ${r === route ? 'aria-current="page"' : ''}>${t}</a>`).join('')}<p class="upd">Última atualização: ${fmtDT(L.config.atualizadoEm)}</p></nav>
   <div>${body}</div>
 </div>`;
 const docValidade = d => {
@@ -634,6 +647,7 @@ P.transparencia = () => {
     <a class="q" href="#transparencia-financas"><h3>Como estão as contas?</h3><p>Balanços, DRE, notas explicativas e o parecer da auditoria.</p></a>
     <a class="q" href="#transparencia-documentos"><h3>A Wise está regular?</h3><p>Estatuto, ata da diretoria e certidões fiscais e trabalhistas.</p></a>
     <a class="q" href="#transparencia-contas"><h3>Para onde vai o dinheiro?</h3><p>As contas bancárias de doações, da Lei Rouanet e de cada parceria.</p></a>
+    ${L.doacoes && L.doacoes.ativo ? '<a class="q" href="#transparencia-doacoes"><h3>Quanto a Wise recebe em doações?</h3><p>Total recebido de doadores por ano e por mês.</p></a>' : ''}
     <a class="q" href="#transparencia-dirigentes"><h3>Quem responde pela Wise?</h3><p>Diretoria eleita, unidades e contatos.</p></a>
     <a class="q" href="#ouvidoria"><h3>Quero falar com a ouvidoria</h3><p>Elogios, sugestões, reclamações e denúncias, inclusive anônimas.</p></a>
   </div>
@@ -716,6 +730,40 @@ P['transparencia-documentos'].after = () => {
   const apply = () => document.querySelectorAll('.docs li[data-cat]').forEach(li => li.hidden = df !== 'Todos' && li.dataset.cat !== df);
   document.querySelectorAll('#dChips .chip').forEach(c => c.onclick = () => { df = c.dataset.f; document.querySelectorAll('#dChips .chip').forEach(x => x.setAttribute('aria-pressed', x === c)); apply(); });
   apply();
+};
+
+
+// ---------- doações recebidas (público; só aparece se o administrador ativou) ----------
+const MESES_ABR = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const perLabel = (p, g) => g === 'ano' ? p : g === 'mes' ? `${MESES_ABR[Number(p.slice(5, 7)) - 1]}/${p.slice(2, 4)}` : p.slice(8, 10) + '/' + p.slice(5, 7);
+const perLabelLongo = (p, g) => g === 'ano' ? p : g === 'mes' ? `${MESES_ABR[Number(p.slice(5, 7)) - 1]} de ${p.slice(0, 4)}` : dt(p);
+function graficoDoacoes(serie, g, extra) {
+  const max = Math.max(...serie.map(x => x.total), 0);
+  const ult = serie.length - 1;
+  return `<div class="bars" role="img" aria-label="Gráfico de doações por ${g === 'ano' ? 'ano' : g === 'mes' ? 'mês' : 'dia'}">${serie.map(x => `<div class="b ${x.total ? '' : 'z'}" tabindex="0" style="height:${max ? Math.max(x.total / max * 100, x.total ? 3 : 0) : 0}%"><span>${perLabelLongo(x.periodo, g)}: ${brl(x.total)}</span></div>`).join('')}</div>
+  <div class="barlbl"><span>${serie.length ? perLabel(serie[0].periodo, g) : ''}</span><span>${serie.length > 2 ? perLabel(serie[Math.floor(ult / 2)].periodo, g) : ''}</span><span>${serie.length ? perLabel(serie[ult].periodo, g) : ''}</span></div>
+  <div style="overflow-x:auto"><table class="dtab"><thead><tr><th>${g === 'ano' ? 'Ano' : g === 'mes' ? 'Mês' : 'Dia'}</th><th class="r">Total recebido</th><th class="r">Doações</th>${extra ? '<th class="r">Únicas</th><th class="r">Mensais</th>' : ''}</tr></thead><tbody>${serie.slice().reverse().map(x => `<tr><td>${perLabelLongo(x.periodo, g)}</td><td class="r">${brl(x.total)}</td><td class="r">${x.qtd}</td>${extra ? `<td class="r">${brl(x.unica)}</td><td class="r">${brl(x.mensal)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+}
+let dview = 'mes';
+P['transparencia-doacoes'] = () => {
+  const D = L.doacoes || { ativo: false };
+  if (!D.ativo) return tshell('transparencia-doacoes', 'Doações recebidas', 'Quanto a Wise recebeu de doadores.', '<p class="muted">Esta informação não está publicada no momento.</p>');
+  const hoje = new Date(); const anoAtual = String(hoje.getFullYear());
+  const doAno = (D.anos.find(a => a.periodo === anoAtual) || { total: 0 }).total;
+  const ops = [['ano', 'Por ano', D.anos], ['mes', 'Por mês', D.meses]]; if (D.dias) ops.push(['dia', 'Por dia', D.dias]);
+  if (!ops.some(o => o[0] === dview)) dview = 'mes';
+  const cur = ops.find(o => o[0] === dview);
+  return tshell('transparencia-doacoes', 'Doações recebidas', 'Valor recebido de doadores (pessoas e empresas) por cartão, PIX e boleto. Mostramos só os totais, sem identificar quem doou.', `
+  <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
+    <div class="kpi"><b>${brl(D.total)}</b><span>recebidos em doações desde o início do registro online (${D.pagas} doações)</span></div>
+    <div class="kpi"><b>${brl(doAno)}</b><span>recebidos em ${anoAtual}</span></div>
+  </div>
+  <div class="chips" id="dnView" role="group" aria-label="Período">${ops.map(([k, t]) => `<button class="chip" type="button" data-v="${k}" aria-pressed="${k === dview}">${t}</button>`).join('')}</div>
+  ${graficoDoacoes(cur[2], dview, false)}
+  <p class="muted small">Valores confirmados pelo Asaas, nossa plataforma de pagamentos. Estornos e doações não concluídas não entram na conta. Última consulta: ${fmtDT(D.atualizadoEm)}.</p>`);
+};
+P['transparencia-doacoes'].after = () => {
+  document.querySelectorAll('#dnView .chip').forEach(c => c.onclick = () => { dview = c.dataset.v; route(true); });
 };
 
 P['transparencia-contas'] = () => {

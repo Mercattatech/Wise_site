@@ -162,6 +162,56 @@ test('webhook do Asaas: exige token, registra doação, painel lista', async () 
   cookie = guarda;
 });
 
+test('painel de doações: séries dia/mês/ano e publicação na Transparência', async () => {
+  const hoje = new Date().toISOString().slice(0, 10);
+  await query('delete from doacoes');
+  await query(`insert into doacoes (id, evento, status, valor, recorrente, criada_em, paga_em) values
+    ('p1','PAYMENT_RECEIVED','RECEIVED',100,false, now(), now()),
+    ('p2','PAYMENT_CONFIRMED','CONFIRMED',50,true, now(), now()),
+    ('p3','PAYMENT_RECEIVED','RECEIVED',30,false, now() - interval '40 days', now() - interval '40 days'),
+    ('p4','PAYMENT_REFUNDED','REFUNDED',999,false, now(), now()),
+    ('p5','PAYMENT_CREATED','PENDING',70,false, now(), null)`);
+  const dia = await call('GET', '/api/admin/asaas/resumo?agrupar=dia&n=7');
+  assert.equal(dia.status, 200);
+  assert.equal(dia.json.serie.length, 7);
+  assert.equal(dia.json.serie.at(-1).total, 150);        // estornada e pendente ficam de fora
+  assert.equal(dia.json.serie.at(-1).qtd, 2);
+  assert.equal(dia.json.serie.at(-1).mensal, 50);
+  assert.equal(dia.json.serie[0].total, 0);               // dias sem doação aparecem com zero
+  const mes = await call('GET', '/api/admin/asaas/resumo?agrupar=mes&n=3');
+  assert.equal(mes.json.serie.length, 3);
+  assert.equal(mes.json.serie.reduce((s, x) => s + x.total, 0), 180);
+  const ano = await call('GET', '/api/admin/asaas/resumo?agrupar=ano');
+  assert.ok(ano.json.serie.at(-1).total >= 150);
+  assert.equal(ano.json.kpis.total, 180);
+  assert.equal(ano.json.kpis.hoje, 150);
+  assert.equal(ano.json.kpis.pendentes, 1);
+
+  // por padrão NADA é público
+  const guarda = cookie; cookie = '';
+  assert.deepEqual((await call('GET', '/api/transparencia/doacoes')).json, { ativo: false });
+  cookie = guarda;
+  assert.equal((await call('PUT', '/api/admin/asaas/publicacao', { ativo: true, mostrarDia: false })).json.ativo, true);
+  cookie = '';
+  const pub = await call('GET', '/api/transparencia/doacoes');
+  assert.equal(pub.json.ativo, true);
+  assert.equal(pub.json.total, 180);
+  assert.equal(pub.json.dias, null);                      // dia só se o admin liberar
+  assert.ok(!JSON.stringify(pub.json).includes('pay_') && !JSON.stringify(pub.json).includes('cliente'));
+  const todos = await call('GET', '/api/transparencia');
+  assert.ok(!JSON.stringify(todos.json).includes(EMAIL));  // e-mail do admin não vaza
+  cookie = guarda;
+  await call('PUT', '/api/admin/asaas/publicacao', { ativo: true, mostrarDia: true });
+  cookie = '';
+  assert.equal((await call('GET', '/api/transparencia/doacoes')).json.dias.length, 60);
+  assert.equal((await call('PUT', '/api/admin/asaas/publicacao', { ativo: false })).status, 401);
+  cookie = guarda;
+  await call('PUT', '/api/admin/asaas/publicacao', { ativo: false });
+  cookie = '';
+  assert.deepEqual((await call('GET', '/api/transparencia/doacoes')).json, { ativo: false });
+  cookie = guarda;
+});
+
 test('criptografia AES-GCM: ida e volta; adulteração falha', () => {
   const segredo = '$aact_prod_abcdefghijklmnopqrstuvwxyz';
   const c = cifrar(segredo);

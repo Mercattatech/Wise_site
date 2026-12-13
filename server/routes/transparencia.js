@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { exigirAdmin } from '../security.js';
+import { kpis, lerPublicacao, serie } from '../doacoes.js';
 
 const r = Router();
 const COLECOES = new Set(['parcerias', 'documentos', 'contas', 'dirigentes', 'unidades', 'transp']);
@@ -12,6 +13,21 @@ r.get('/', async (_req, res, next) => {
     const { rows } = await query('select colecao, id, data from transparencia');
     res.set('Cache-Control', 'no-cache');
     res.json(rows);
+  } catch (e) { next(e); }
+});
+
+// Resumo público das doações: só aparece se o administrador ativou. Nunca expõe doador, só totais.
+r.get('/doacoes', async (_req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-cache');
+    const cfg = await lerPublicacao();
+    if (!cfg.ativo) return res.json({ ativo: false });
+    const k = await kpis();
+    res.json({
+      ativo: true, mostrarDia: cfg.mostrarDia, atualizadoEm: new Date().toISOString(),
+      total: k.total, pagas: k.pagas, anos: await serie('ano'), meses: await serie('mes', 24),
+      dias: cfg.mostrarDia ? await serie('dia', 60) : null,
+    });
   } catch (e) { next(e); }
 });
 
