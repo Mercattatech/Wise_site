@@ -209,7 +209,10 @@ async function chavePix(c) {
   });
   const d = await r.json().catch(() => ({}));
   const chaves = Array.isArray(d.data) ? d.data : [];
-  if (!r.ok || !chaves.length) return null;
+  if (!r.ok || !chaves.length) {
+    console.error('Asaas chaves Pix:', r.status, JSON.stringify(d).slice(0, 300)); // sem a chave de API
+    return null;
+  }
   // Prefere a chave aleatória (EVP), depois CNPJ: não expõe e-mail/telefone no QR.
   const ordem = ['EVP', 'CNPJ', 'EMAIL', 'PHONE', 'CPF'];
   chaves.sort((a, b) => ordem.indexOf(a.type) - ordem.indexOf(b.type));
