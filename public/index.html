@@ -883,6 +883,14 @@ P.doe = () => `
   <aside class="aside"><h3>Dados da instituição</h3><ul><li><b>Associação Wise Madness</b></li><li>CNPJ 13.890.668/0001-01</li><li>Associação privada sem fins lucrativos, ativa desde 23/05/2011</li><li>Bauru, SP</li></ul><h3>Dúvidas</h3><ul><li>(14) 3208-7400</li><li>adm@wisemadness.com.br</li></ul></aside>
 </div></section>`;
 P.doe.after = () => {
+  // Ao voltar do Asaas pelo botão "Voltar" do navegador, a página pode ser restaurada do jeito que estava
+  // (botão travado em "Abrindo pagamento..."). Aqui destravamos os botões nesses casos.
+  const restaurar = () => {
+    const g = $('#giveBtn'); if (g) { g.disabled = false; g.textContent = giveLabel(); }
+    const x = $('#pixBtn'); if (x) { x.disabled = false; x.textContent = 'Pagar com PIX (QR Code)'; }
+  };
+  window.onpageshow = (e) => { if (e.persisted) restaurar(); };
+  document.onvisibilitychange = () => { if (!document.hidden) restaurar(); };
   const lbl = () => { $('#giveBtn').textContent = giveLabel(); };
   const marcar = (sel, el) => document.querySelectorAll(sel).forEach(x => x.setAttribute('aria-pressed', x === el));
   document.querySelectorAll('#gbox .seg button').forEach(b => b.onclick = () => { give.fr = b.dataset.fr; marcar('#gbox .seg button', b); $('#frNote').textContent = FR_NOTE[give.fr]; lbl(); });
@@ -895,7 +903,9 @@ P.doe.after = () => {
     const volta = () => { btn.disabled = false; btn.textContent = txt; };
     btn.disabled = true; btn.textContent = 'Abrindo pagamento seguro...';
     try {
-      window.location.href = await criarDoacao(val, give.fr === 'mensal' ? 'mensal' : 'unica');
+      const url = await criarDoacao(val, give.fr === 'mensal' ? 'mensal' : 'unica');
+      window.location.href = url;
+      setTimeout(restaurar, 8000); // se a navegação não acontecer (bloqueio, volta do navegador), o botão volta ao normal
     } catch (e) {
       volta();
       if (e.status === 503) return modal('Doações em configuração', 'O pagamento online ainda não foi ativado neste site. Enquanto isso, doe por PIX com os dados desta página ou ligue para (14) 3208-7400.');
