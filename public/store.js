@@ -187,6 +187,7 @@ async function criarDoacao(valor, frequencia) {
   const d = await api('POST', '/api/doacoes/checkout', { valor, frequencia });
   return d.url;
 }
+async function criarPix(valor) { return api('POST', '/api/doacoes/pix', { valor }); }
 const asaasApi = {
   status: () => api('GET', '/api/admin/asaas'),
   salvar: chave => api('PUT', '/api/admin/asaas', { chave }),

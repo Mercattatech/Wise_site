@@ -153,7 +153,7 @@ const limite = rateLimit({
   windowMs: 10 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Muitas tentativas. Aguarde alguns minutos.' },
 });
-const MIN = 5, MAX = 50000;
+const MIN = 10, MAX = 50000; // R$ 10 é o mínimo do Asaas para PIX e boleto
 
 checkout.post('/', limite, async (req, res, next) => {
   try {
@@ -181,12 +181,74 @@ checkout.post('/', limite, async (req, res, next) => {
     const d = await resp.json().catch(() => ({}));
     if (!resp.ok || !d.url) {
       console.error('Asaas respondeu', resp.status, JSON.stringify(d).slice(0, 500)); // sem a chave
+      const motivo = resp.status === 400 && Array.isArray(d.errors) && typeof d.errors[0]?.description === 'string' ? d.errors[0].description : '';
+      if (motivo) return res.status(400).json({ error: motivo.slice(0, 200) });
       return res.status(502).json({ error: 'Não foi possível iniciar o pagamento agora. Tente novamente em instantes.' });
     }
     res.json({ url: d.url });
   } catch (e) {
     console.error('Falha ao falar com o Asaas:', e.message);
     res.status(502).json({ error: 'Não foi possível iniciar o pagamento agora. Tente novamente em instantes.' });
+  }
+});
+
+// ---------- público: doação por PIX com QR Code gerado no Asaas (sem cadastro do doador) ----------
+// Usa o QR Code estático do Asaas: valor fixo, uso único, validade curta. Quando alguém paga, o Asaas
+// registra a cobrança e avisa o webhook, então a doação entra no painel como as demais.
+export const pix = Router();
+const limitePix = rateLimit({
+  windowMs: 10 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Muitas tentativas. Aguarde alguns minutos.' },
+});
+let chavePixCache = { chave: '', id: '', ate: 0 };
+
+async function chavePix(c) {
+  if (chavePixCache.chave === c.chave && chavePixCache.ate > Date.now()) return chavePixCache.id;
+  const r = await fetch(`${baseDe(c.ambiente)}/pix/addressKeys?status=ACTIVE&limit=20`, {
+    headers: { access_token: c.chave, 'User-Agent': 'wisemadness-site' }, signal: AbortSignal.timeout(10000),
+  });
+  const d = await r.json().catch(() => ({}));
+  const chaves = Array.isArray(d.data) ? d.data : [];
+  if (!r.ok || !chaves.length) return null;
+  // Prefere a chave aleatória (EVP), depois CNPJ: não expõe e-mail/telefone no QR.
+  const ordem = ['EVP', 'CNPJ', 'EMAIL', 'PHONE', 'CPF'];
+  chaves.sort((a, b) => ordem.indexOf(a.type) - ordem.indexOf(b.type));
+  chavePixCache = { chave: c.chave, id: chaves[0].id, ate: Date.now() + 10 * 60 * 1000 };
+  return chaves[0].id;
+}
+
+pix.post('/', limitePix, async (req, res, next) => {
+  try {
+    const valor = Math.round(Number(req.body?.valor) * 100) / 100;
+    if (!Number.isFinite(valor) || valor < MIN || valor > MAX) {
+      return res.status(400).json({ error: `Informe um valor entre R$ ${MIN} e R$ ${MAX.toLocaleString('pt-BR')}.` });
+    }
+    const c = await credenciais();
+    if (!c) return res.status(503).json({ error: 'Pagamento ainda não configurado.' });
+    const addressKey = await chavePix(c);
+    if (!addressKey) return res.status(503).json({ error: 'A conta do Asaas ainda não tem uma chave Pix ativa. Cadastre uma no Asaas (Pix → Minhas chaves).' });
+
+    const expira = new Date(Date.now() + 60 * 60 * 1000);
+    const resp = await fetch(`${baseDe(c.ambiente)}/pix/qrCodes/static`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', access_token: c.chave, 'User-Agent': 'wisemadness-site' },
+      body: JSON.stringify({
+        addressKey, value: valor, format: 'ALL', allowsMultiplePayments: false,
+        description: 'Doação · Associação Wise Madness',
+        expirationDate: expira.toISOString().slice(0, 19).replace('T', ' '),
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const d = await resp.json().catch(() => ({}));
+    if (!resp.ok || !d.payload || !d.encodedImage) {
+      console.error('Asaas PIX respondeu', resp.status, JSON.stringify(d).slice(0, 500));
+      const motivo = resp.status === 400 && Array.isArray(d.errors) && typeof d.errors[0]?.description === 'string' ? d.errors[0].description : '';
+      return res.status(motivo ? 400 : 502).json({ error: motivo ? motivo.slice(0, 200) : 'Não foi possível gerar o PIX agora. Tente novamente em instantes.' });
+    }
+    res.json({ qr: `data:image/png;base64,${d.encodedImage}`, payload: d.payload, valor, expira: expira.toISOString() });
+  } catch (e) {
+    console.error('Falha ao gerar PIX:', e.message);
+    res.status(502).json({ error: 'Não foi possível gerar o PIX agora. Tente novamente em instantes.' });
   }
 });
 

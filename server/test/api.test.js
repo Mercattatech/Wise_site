@@ -126,7 +126,7 @@ test('Asaas: chave nunca volta; validações', async () => {
   // Doação sem chave configurada
   const d = await call('POST', '/api/doacoes/checkout', { valor: 50, frequencia: 'mensal' });
   assert.equal(d.status, 503);
-  assert.equal((await call('POST', '/api/doacoes/checkout', { valor: 1, frequencia: 'unica' })).status, 400);
+  assert.equal((await call('POST', '/api/doacoes/checkout', { valor: 9, frequencia: 'unica' })).status, 400); // mínimo R$ 10
   assert.equal((await call('POST', '/api/doacoes/checkout', { valor: 'abc' })).status, 400);
 });
 
@@ -210,6 +210,33 @@ test('painel de doações: séries dia/mês/ano e publicação na Transparência
   cookie = '';
   assert.deepEqual((await call('GET', '/api/transparencia/doacoes')).json, { ativo: false });
   cookie = guarda;
+});
+
+test('PIX com QR Code: chave Pix do Asaas → QR estático (Asaas simulado)', async () => {
+  // grava uma chave "do Asaas" direto no banco (a validação real da chave é coberta em outro teste)
+  await query("insert into integracoes (nome, ambiente, segredo_cifrado, ultimos4, atualizado_por) values ('asaas','sandbox',$1,'abcd','teste') on conflict (nome) do update set segredo_cifrado = excluded.segredo_cifrado", [cifrar('$aact_hmlg_chave_falsa_para_teste_1234567890')]);
+  const real = globalThis.fetch; const vistos = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (!u.startsWith('https://api-sandbox.asaas.com')) return real(url, opts);
+    vistos.push([opts?.method || 'GET', u, opts?.body && JSON.parse(opts.body), opts?.headers?.access_token]);
+    if (u.includes('/pix/addressKeys')) return new Response(JSON.stringify({ data: [{ id: 'k-cnpj', type: 'CNPJ' }, { id: 'k-evp', type: 'EVP' }] }), { status: 200 });
+    if (u.endsWith('/pix/qrCodes/static')) return new Response(JSON.stringify({ id: 'qr1', encodedImage: 'iVBORw0KGgo=', payload: '00020126...6304ABCD', expirationDate: 'x' }), { status: 200 });
+    return new Response('{}', { status: 404 });
+  };
+  try {
+    const r = await call('POST', '/api/doacoes/pix', { valor: 25 });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.qr, 'data:image/png;base64,iVBORw0KGgo=');
+    assert.equal(r.json.payload, '00020126...6304ABCD');
+    const criar = vistos.find((v) => v[1].endsWith('/pix/qrCodes/static'));
+    assert.equal(criar[2].addressKey, 'k-evp');                 // prefere chave aleatória
+    assert.equal(criar[2].value, 25);
+    assert.equal(criar[2].allowsMultiplePayments, false);       // uso único
+    assert.equal(criar[3], '$aact_hmlg_chave_falsa_para_teste_1234567890');
+    assert.equal((await call('POST', '/api/doacoes/pix', { valor: 9 })).status, 400);
+    assert.equal((await call('POST', '/api/doacoes/pix', { valor: 'x' })).status, 400);
+  } finally { globalThis.fetch = real; await query("delete from integracoes where nome = 'asaas'"); }
 });
 
 test('criptografia AES-GCM: ida e volta; adulteração falha', () => {

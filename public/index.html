@@ -842,25 +842,36 @@ P.participe.after = () => {
   };
 };
 
+// Escolha da doação fica fora da tela: se a página for redesenhada (dados chegando), nada volta ao padrão.
+const give = { fr: 'mensal', v: 50, outro: '' };
+const FR_NOTE = {
+  'única': 'Uma única doação, sem cobranças futuras.',
+  mensal: 'Cobrança do mesmo valor todo mês. Para cancelar, fale com a Wise: (14) 3208-7400.',
+};
+const giveVal = () => give.v === 'outro' ? Number(give.outro || 0) : give.v;
+const giveLabel = () => giveVal() ? `Doar R$ ${giveVal()}${give.fr === 'mensal' ? ' por mês' : ''}` : 'Digite um valor';
 P.doe = () => `
 <div class="phead red"><div class="wrap give">
   <div>
     <h1>Doe para transformar a vida de crianças e jovens em Bauru</h1>
     <p class="lead">Sua contribuição mantém oficinas, alimentação, materiais e o cuidado diário nas sete unidades da Wise.</p>
     <div class="pix" style="margin-top:32px;color:var(--ink)">
-      <b>Prefere PIX?</b>
-      <p class="key">Chave a confirmar com a Wise</p>
-      <p class="small" style="margin-bottom:14px">Antes de pagar, confira se o favorecido é <b>Associação Wise Madness</b>, CNPJ <b>13.890.668/0001-01</b>.</p>
+      <b>Doe por PIX com QR Code</b>
+      <p class="key" style="font-size:1.25rem">Escolha o valor, toque em "Pagar com PIX" e leia o QR Code ou copie o código.</p>
+      <p class="small" style="margin-bottom:14px">O PIX é gerado pelo Asaas e cai direto na conta da <b>Associação Wise Madness</b>, CNPJ <b>13.890.668/0001-01</b>. Confira o favorecido antes de confirmar no app do seu banco.</p>
       <button class="copy" type="button" id="cpCnpj">Copiar CNPJ</button>
     </div>
   </div>
   <div class="gbox" id="gbox">
-    <div class="seg" role="group" aria-label="Frequência" style="width:100%"><button type="button" data-fr="única" aria-pressed="false" style="flex:1">Uma vez</button><button type="button" data-fr="mensal" aria-pressed="true" style="flex:1">Todo mês</button></div>
-    <p class="small muted" style="margin:12px 0 0">Doações mensais ajudam a Wise a planejar o ano.</p>
-    <div class="amounts" role="group" aria-label="Valor">${[30, 50, 100, 200, 500].map(v => `<button type="button" data-v="${v}" aria-pressed="${v === 50}">R$ ${v}</button>`).join('')}<button type="button" data-v="outro" aria-pressed="false">Outro</button></div>
-    <div class="other" id="other"><label class="small muted" for="otherV">Valor em reais</label><input id="otherV" type="number" min="5" step="1" inputmode="numeric" placeholder="Ex.: 75"></div>
-    <button class="btn btn-red" style="width:100%;font-size:1.1rem" type="button" id="giveBtn">Doar R$ 50 por mês</button>
-    <p class="small muted" style="margin:14px 0 0">Pagamento seguro por PIX, cartão ou boleto, processado pelo Asaas. Você será levado à página de pagamento e a doação vai direto para a conta da Associação Wise Madness.</p>
+    <div class="seg" role="group" aria-label="Frequência" style="width:100%"><button type="button" data-fr="única" aria-pressed="${give.fr === 'única'}" style="flex:1">Uma vez</button><button type="button" data-fr="mensal" aria-pressed="${give.fr === 'mensal'}" style="flex:1">Todo mês</button></div>
+    <p class="small muted" id="frNote" style="margin:12px 0 0">${FR_NOTE[give.fr]}</p>
+    <div class="amounts" role="group" aria-label="Valor">${[30, 50, 100, 200, 500].map(v => `<button type="button" data-v="${v}" aria-pressed="${give.v === v}">R$ ${v}</button>`).join('')}<button type="button" data-v="outro" aria-pressed="${give.v === 'outro'}">Outro</button></div>
+    <div class="other ${give.v === 'outro' ? 'show' : ''}" id="other"><label class="small muted" for="otherV">Valor em reais (mínimo R$ 10)</label><input id="otherV" type="number" min="10" step="1" inputmode="numeric" placeholder="Ex.: 75" value="${esc(give.outro)}"></div>
+    <button class="btn btn-red" style="width:100%;font-size:1.1rem" type="button" id="giveBtn">${giveLabel()}</button>
+    <button class="btn" style="width:100%;font-size:1.05rem;margin-top:10px;background:#fff;border:2px solid var(--ink);color:var(--ink)" type="button" id="pixBtn">Pagar com PIX (QR Code)</button>
+    <p class="small muted" id="pixNote" style="margin:8px 0 0"></p>
+    <div id="pixBox" hidden></div>
+    <p class="small muted" style="margin:14px 0 0">O primeiro botão leva à página segura do Asaas (cartão, PIX ou boleto). O segundo gera aqui mesmo o QR Code PIX. Os dois caem direto na conta da Associação Wise Madness.</p>
   </div>
 </div></div>
 <section class="block"><div class="wrap cols2">
@@ -874,24 +885,54 @@ P.doe = () => `
   <aside class="aside"><h3>Dados da instituição</h3><ul><li><b>Associação Wise Madness</b></li><li>CNPJ 13.890.668/0001-01</li><li>Associação privada sem fins lucrativos, ativa desde 23/05/2011</li><li>Bauru, SP</li></ul><h3>Dúvidas</h3><ul><li>(14) 3208-7400</li><li>adm@wisemadness.com.br</li></ul></aside>
 </div></section>`;
 P.doe.after = () => {
-  let fr = 'mensal', v = 50;
-  const lbl = () => { const val = v === 'outro' ? Number($('#otherV').value || 0) : v; $('#giveBtn').textContent = val ? `Doar R$ ${val}${fr === 'mensal' ? ' por mês' : ''}` : 'Digite um valor'; };
-  document.querySelectorAll('#gbox .seg button').forEach(b => b.onclick = () => { fr = b.dataset.fr; document.querySelectorAll('#gbox .seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); lbl(); });
-  document.querySelectorAll('.amounts button').forEach(b => b.onclick = () => { v = b.dataset.v === 'outro' ? 'outro' : Number(b.dataset.v); document.querySelectorAll('.amounts button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#other').classList.toggle('show', v === 'outro'); if (v === 'outro') $('#otherV').focus(); lbl(); });
-  $('#otherV').oninput = lbl;
+  const lbl = () => { $('#giveBtn').textContent = giveLabel(); };
+  const marcar = (sel, el) => document.querySelectorAll(sel).forEach(x => x.setAttribute('aria-pressed', x === el));
+  document.querySelectorAll('#gbox .seg button').forEach(b => b.onclick = () => { give.fr = b.dataset.fr; marcar('#gbox .seg button', b); $('#frNote').textContent = FR_NOTE[give.fr]; lbl(); });
+  document.querySelectorAll('.amounts button').forEach(b => b.onclick = () => { give.v = b.dataset.v === 'outro' ? 'outro' : Number(b.dataset.v); marcar('.amounts button', b); $('#other').classList.toggle('show', give.v === 'outro'); if (give.v === 'outro') $('#otherV').focus(); lbl(); });
+  $('#otherV').oninput = () => { give.outro = $('#otherV').value; lbl(); };
   $('#giveBtn').onclick = async () => {
-    const val = v === 'outro' ? Number($('#otherV').value || 0) : v;
-    if (!val || val < 5) return modal('Valor da doação', 'Informe um valor de pelo menos R$ 5.');
+    const val = giveVal();
+    if (!val || val < 10) return modal('Valor da doação', 'O valor mínimo para doar é R$ 10 (regra do PIX e do boleto).');
     const btn = $('#giveBtn'), txt = btn.textContent;
     const volta = () => { btn.disabled = false; btn.textContent = txt; };
     btn.disabled = true; btn.textContent = 'Abrindo pagamento seguro...';
     try {
-      window.location.href = await criarDoacao(val, fr === 'mensal' ? 'mensal' : 'unica');
+      window.location.href = await criarDoacao(val, give.fr === 'mensal' ? 'mensal' : 'unica');
     } catch (e) {
       volta();
       if (e.status === 503) return modal('Doações em configuração', 'O pagamento online ainda não foi ativado neste site. Enquanto isso, doe por PIX com os dados desta página ou ligue para (14) 3208-7400.');
       modal('Não foi possível doar agora', e.message || 'Tente novamente em instantes ou doe por PIX.');
     }
+  };
+  // PIX com QR Code gerado pelo Asaas (doação única; a mensal usa o botão de cima)
+  const pixNote = () => { $('#pixNote').textContent = give.fr === 'mensal' ? 'O PIX gera um pagamento único. Para doar todo mês automaticamente, use o botão vermelho (cartão ou PIX recorrente).' : ''; };
+  pixNote();
+  document.querySelectorAll('#gbox .seg button').forEach(b => { const antes = b.onclick; b.onclick = (ev) => { antes(ev); pixNote(); }; });
+  $('#pixBtn').onclick = async () => {
+    const val = giveVal();
+    if (!val || val < 10) return modal('Valor da doação', 'O valor mínimo para doar é R$ 10 (regra do PIX e do boleto).');
+    const btn = $('#pixBtn'), txt = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Gerando QR Code...';
+    try {
+      const r = await criarPix(val);
+      const box = $('#pixBox');
+      box.hidden = false;
+      box.innerHTML = `<div class="pixres" style="margin-top:18px;border-top:1px solid var(--line);padding-top:18px;text-align:center">
+        <p style="margin:0 0 8px"><b>Pague R$ ${r.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} por PIX</b></p>
+        <img src="${r.qr}" alt="QR Code PIX para doar R$ ${r.valor}" width="220" height="220" style="margin:0 auto;border:1px solid var(--line);border-radius:12px;padding:8px;background:#fff">
+        <p class="small muted" style="margin:8px 0 12px">Abra o app do seu banco, escolha <b>Pagar com PIX</b> e leia o QR Code.</p>
+        <p class="small" style="margin:0 0 6px;text-align:left"><b>Ou copie o código (PIX Copia e Cola):</b></p>
+        <textarea id="pixCode" readonly rows="3" style="width:100%;font:.8rem monospace;border:1.5px solid var(--line);border-radius:10px;padding:10px;resize:none">${esc(r.payload)}</textarea>
+        <button class="btn btn-dark" type="button" id="pixCopy" style="width:100%;margin-top:8px">Copiar código PIX</button>
+        <p class="small muted" style="margin:10px 0 0">Válido por 1 hora. Favorecido: Associação Wise Madness (CNPJ 13.890.668/0001-01). Obrigado por doar!</p>
+        <button type="button" id="pixFechar" style="margin-top:6px;background:none;border:0;text-decoration:underline;cursor:pointer;font:inherit;color:var(--ink-2)">Gerar outro valor</button></div>`;
+      $('#pixCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.payload); } catch (e) { $('#pixCode').select(); document.execCommand && document.execCommand('copy'); } $('#pixCopy').textContent = 'Código copiado!'; };
+      $('#pixFechar').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+      box.scrollIntoView && box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (e) {
+      if (e.status === 503) modal('Doações em configuração', e.message && /chave Pix/.test(e.message) ? e.message : 'O pagamento online ainda não foi ativado neste site. Ligue para (14) 3208-7400.');
+      else modal('Não foi possível gerar o PIX', e.message || 'Tente novamente em instantes.');
+    } finally { btn.disabled = false; btn.textContent = txt; }
   };
   $('#cpCnpj').onclick = async () => { try { await navigator.clipboard.writeText('13.890.668/0001-01'); $('#cpCnpj').textContent = 'CNPJ copiado'; } catch (e) { $('#cpCnpj').textContent = '13.890.668/0001-01'; } };
 };
