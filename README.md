@@ -72,7 +72,7 @@ npm run coolify
 
 ### Pelo painel do Coolify (sem o comando)
 
-**New Resource → Docker Compose** (repositório Git `Mercattatech/Wise_site`, branch `main`, arquivo `/docker-compose.yml`). Informe `ADMIN_EMAIL` e `ADMIN_PASSWORD`, defina o domínio do serviço `app` e clique em **Deploy**. Volumes e senhas já vêm no compose.
+**New Resource → Docker Compose** (repositório Git `Mercattatech/Wise_site`, branch `main`, arquivo `/docker-compose.yml`). Defina o domínio do serviço `app` e clique em **Deploy**. Volumes e senhas já vêm no compose. `ADMIN_EMAIL`/`ADMIN_PASSWORD` são opcionais: sem senha, o servidor gera uma no primeiro start e mostra **uma vez** nos *Logs* do app (por padrão o e-mail é `adm@wisemadness.com.br`).
 
 ### Depois do deploy
 
@@ -113,3 +113,4 @@ A chave é testada no Asaas, criptografada (AES-256-GCM) e guardada no banco. El
 ## Migrando dados do Supabase (se já houver conteúdo lá)
 
 O conteúdo inicial vem de `db/002_seed.sql`. Se já editou a Transparência no Supabase, exporte a tabela `transparencia` (colunas `colecao`, `id`, `data`) e importe na mesma tabela do novo banco; baixe também os arquivos do bucket `transparencia` para o volume `/data/uploads`, mantendo os nomes (os links nos itens passam a ser `/arquivos/<nome>`).
+    

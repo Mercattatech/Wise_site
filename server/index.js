@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { migrate, pool, query } from './db.js';
 import { carregarSessao, hashSenha, limparSessoesExpiradas, mesmaOrigem, senhaForte } from './security.js';
@@ -89,14 +90,24 @@ async function garantirPrimeiroAdmin() {
   const { rows } = await query('select count(*)::int as n from admins');
   if (rows[0].n > 0) return;
   const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-  const senha = process.env.ADMIN_PASSWORD || '';
-  if (!email) {
-    console.warn('Nenhum administrador cadastrado. Defina ADMIN_EMAIL e ADMIN_PASSWORD (ou rode "npm run admin:criar").');
+  if (!email.includes('@')) {
+    console.warn('Nenhum administrador cadastrado. Defina ADMIN_EMAIL (ou rode "npm run admin:criar -- email").');
     return;
   }
-  if (!senhaForte(senha)) { console.error('ADMIN_PASSWORD precisa ter pelo menos 10 caracteres.'); return; }
+  let senha = process.env.ADMIN_PASSWORD || '';
+  let gerada = false;
+  if (!senha) { senha = crypto.randomBytes(15).toString('base64url'); gerada = true; }
+  else if (!senhaForte(senha)) { console.error('ADMIN_PASSWORD precisa ter pelo menos 10 caracteres.'); return; }
   await query('insert into admins (email, senha_hash) values ($1, $2)', [email, await hashSenha(senha)]);
-  console.log(`Administrador inicial criado: ${email}. Remova ADMIN_PASSWORD das variáveis de ambiente.`);
+  console.log(`Administrador inicial criado: ${email}`);
+  if (gerada) {
+    console.log('==================================================================');
+    console.log(`  SENHA INICIAL (aparece só agora, anote): ${senha}`);
+    console.log('  Entre em /#adm e troque em "Alterar senha".');
+    console.log('==================================================================');
+  } else {
+    console.log('Remova ADMIN_PASSWORD das variáveis de ambiente.');
+  }
 }
 
 async function iniciar() {

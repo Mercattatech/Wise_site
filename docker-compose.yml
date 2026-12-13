@@ -2,7 +2,8 @@
 #
 # No Coolify: New Resource → Docker Compose (de um repositório Git), arquivo /docker-compose.yml.
 # As variáveis SERVICE_* são "mágicas": o Coolify gera as senhas e o domínio sozinho e guarda
-# (elas não mudam nos próximos deploys). Você só precisa informar ADMIN_EMAIL e ADMIN_PASSWORD.
+# (elas não mudam nos próximos deploys). ADMIN_EMAIL e ADMIN_PASSWORD são opcionais: sem senha,
+# o servidor gera uma no primeiro start e a mostra UMA vez nos logs do app.
 # Para rodar no seu computador use docker-compose.dev.yml.
 services:
   app:
@@ -21,7 +22,7 @@ services:
       - PUBLIC_URL=${SERVICE_URL_APP_3000}
       - DATABASE_URL=postgres://wise:${SERVICE_PASSWORD_DB}@db:5432/wise
       - ENCRYPTION_KEY=${SERVICE_PASSWORD_64_ENCRYPTION}
-      - ADMIN_EMAIL=${ADMIN_EMAIL:?Informe o e-mail do primeiro administrador}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-adm@wisemadness.com.br}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
     volumes:
       - uploads:/data/uploads
