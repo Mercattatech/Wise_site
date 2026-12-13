@@ -187,4 +187,7 @@ const asaasApi = {
   salvar: chave => api('PUT', '/api/admin/asaas', { chave }),
   testar: () => api('POST', '/api/admin/asaas/testar', {}),
   remover: () => api('DELETE', '/api/admin/asaas'),
+  salvarWebhook: token => api('PUT', '/api/admin/asaas/webhook', { token }),
+  removerWebhook: () => api('DELETE', '/api/admin/asaas/webhook'),
+  doacoes: () => api('GET', '/api/admin/asaas/doacoes'),
 };

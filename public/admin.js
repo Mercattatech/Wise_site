@@ -396,6 +396,25 @@ function doacoes() {
       <p class="err" id="asErr" role="alert" style="color:var(--red-d);margin:12px 0 0"></p>
     </form>
   </fieldset>
+  <fieldset><legend>Aviso de pagamentos (webhook)</legend>
+    <p style="margin:0 0 10px">Para o site registrar as doações confirmadas, cadastre no Asaas (<b>Integrações → Webhooks → Cobranças</b>):</p>
+    <ol style="margin:0 0 14px;padding-left:20px;line-height:1.8">
+      <li>URL: <code id="asHook" style="user-select:all"></code></li>
+      <li>Token de autenticação: crie um de 32+ caracteres (o Asaas pode gerar) e cole aqui também.</li>
+      <li>Eventos: marque os de <b>cobrança</b> (criada, confirmada, recebida, vencida, estornada).</li>
+    </ol>
+    <form id="asHookForm" autocomplete="off">
+      <label class="l" for="asHookTk">Token do webhook</label>
+      <input id="asHookTk" type="password" name="asaas-webhook" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="o mesmo token cadastrado no Asaas" style="width:100%;font:inherit;padding:11px 12px;border:1.5px solid #C9CED4;border-radius:10px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center">
+        <button class="ab solid" type="submit" id="asHookSave">Salvar token</button>
+        <button class="ab red" type="button" id="asHookDel" hidden>Remover token</button>
+        <span id="asHookSt" class="muted"></span>
+      </div>
+      <p class="err" id="asHookErr" role="alert" style="color:var(--red-d);margin:12px 0 0"></p>
+    </form>
+  </fieldset>
+  <fieldset><legend>Doações recebidas</legend><div id="asDon" class="muted">Carregando…</div></fieldset>
   <fieldset><legend>Como as doações chegam</legend>
     <ol style="margin:0;padding-left:20px;line-height:1.8">
       <li>A pessoa escolhe o valor em <a class="link" href="#doe">/#doe</a> e clica em <b>Doar</b>.</li>
@@ -420,6 +439,7 @@ async function bindDoacoes() {
       ? `<span class="pill ok">Conectado</span> &nbsp;Ambiente: <b>${d.ambiente === 'sandbox' ? 'testes (sandbox)' : 'produção'}</b> · chave terminada em <b>••••${esc(d.ultimos4)}</b><br><small class="muted">Atualizada em ${esc(fmtDT(d.atualizado_em))} por ${esc(d.atualizado_por || '—')}</small>${d.criptografiaAtiva === false ? '<br><small style="color:var(--red-d)">Defina a variável ENCRYPTION_KEY (32+ caracteres) no servidor para poder salvar a chave.</small>' : ''}${d.ambiente === 'sandbox' ? '<br><small style="color:var(--red-d)">Modo de testes: as doações não são reais. Troque por uma chave de produção para receber de verdade.</small>' : ''}`
       : '<span class="pill warn">Não conectado</span> &nbsp;O botão Doar do site ainda não funciona.';
     $('#asTest').hidden = !ok; $('#asDel').hidden = !ok;
+    const wk = $('#asHookSt'); if (wk) { wk.innerHTML = d && d.webhookConfigurado ? `<span class="pill ok">Token salvo</span> terminado em ••••${esc(d.webhookUltimos4)}` : '<span class="pill warn">Sem token</span> o site ainda não recebe os avisos do Asaas'; $('#asHookDel').hidden = !(d && d.webhookConfigurado); }
   };
   const refresh = async () => {
     try { show(await asaasCall('status')); }
@@ -442,6 +462,31 @@ async function bindDoacoes() {
     if (!(await confirmBox('Remover a chave do Asaas?', 'O botão Doar do site deixa de funcionar até você cadastrar outra chave.', 'Remover', true))) return;
     try { await asaasCall('remover'); toast('Chave removida.'); await refresh(); } catch (e) { toast(e.message, true); }
   };
+  $('#asHook').textContent = location.origin + '/api/asaas/webhook';
+  const BRL = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const STATUS_PT = { RECEIVED: 'Recebida', CONFIRMED: 'Confirmada', RECEIVED_IN_CASH: 'Recebida', PENDING: 'Aguardando', OVERDUE: 'Vencida', REFUNDED: 'Estornada', REFUND_REQUESTED: 'Estorno pedido', CHARGEBACK_REQUESTED: 'Contestada', DELETED: 'Cancelada' };
+  const FORMA_PT = { PIX: 'PIX', CREDIT_CARD: 'Cartão', BOLETO: 'Boleto' };
+  const doacoesLista = async () => {
+    const box = $('#asDon');
+    try {
+      const { doacoes, resumo } = await asaasApi.doacoes();
+      box.className = '';
+      box.innerHTML = `<p style="margin:0 0 12px"><b>${BRL(resumo.total)}</b> recebidos em <b>${resumo.pagas}</b> doações${resumo.pendentes ? ` · ${resumo.pendentes} aguardando pagamento` : ''}</p>` +
+        (doacoes.length ? `<table class="at"><thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Tipo</th><th>Situação</th></tr></thead><tbody>${doacoes.map(d => `<tr><td>${esc(fmtDT(d.paga_em || d.criada_em || d.atualizado_em))}</td><td>${BRL(d.valor)}</td><td>${esc(FORMA_PT[d.forma] || d.forma || '–')}</td><td>${d.recorrente ? 'Mensal' : 'Única'}</td><td>${esc(STATUS_PT[d.status] || d.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:0">Nenhuma doação registrada ainda. Elas aparecem aqui quando o Asaas avisar o site (veja o webhook acima).</p>');
+    } catch (e) { box.textContent = 'Não foi possível carregar as doações agora.'; }
+  };
+  $('#asHookForm').onsubmit = async ev => {
+    ev.preventDefault(); const er = $('#asHookErr'); er.textContent = '';
+    const v = $('#asHookTk').value.trim(); if (!v) { er.textContent = 'Cole o token do webhook.'; return; }
+    const b = $('#asHookSave'); b.disabled = true;
+    try { await asaasApi.salvarWebhook(v); $('#asHookTk').value = ''; toast('Token do webhook salvo.'); await refresh(); }
+    catch (e) { er.textContent = e.message; } finally { b.disabled = false; }
+  };
+  $('#asHookDel').onclick = async () => {
+    if (!(await confirmBox('Remover o token do webhook?', 'O site deixa de registrar as doações confirmadas até você cadastrar outro.', 'Remover', true))) return;
+    try { await asaasApi.removerWebhook(); toast('Token removido.'); await refresh(); } catch (e) { toast(e.message, true); }
+  };
+  doacoesLista();
   refresh();
 }
 

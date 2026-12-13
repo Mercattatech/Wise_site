@@ -31,6 +31,7 @@ const call = async (method, url, body, headers = {}) => {
 before(async () => {
   await migrate();
   await query('delete from admins');
+  await query('delete from doacoes'); await query("delete from integracoes where nome like 'asaas%'");
   await query('insert into admins (email, senha_hash) values ($1,$2)', [EMAIL, await hashSenha(SENHA)]);
   server = criarApp().listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
@@ -127,6 +128,38 @@ test('Asaas: chave nunca volta; validações', async () => {
   assert.equal(d.status, 503);
   assert.equal((await call('POST', '/api/doacoes/checkout', { valor: 1, frequencia: 'unica' })).status, 400);
   assert.equal((await call('POST', '/api/doacoes/checkout', { valor: 'abc' })).status, 400);
+});
+
+test('webhook do Asaas: exige token, registra doação, painel lista', async () => {
+  const TK = 'token-do-webhook-com-mais-de-trinta-e-dois-caracteres';
+  const hook = (token, corpo) => fetch(base + '/api/asaas/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'asaas-access-token': token } : {}) }, body: JSON.stringify(corpo),
+  });
+  const pagamento = { event: 'PAYMENT_RECEIVED', payment: { id: 'pay_teste123', status: 'RECEIVED', value: 50, netValue: 49.01, billingType: 'PIX', subscription: 'sub_1', dateCreated: '2026-12-13', confirmedDate: '2026-12-13', invoiceUrl: 'https://www.asaas.com/i/abc' } };
+  // sem token configurado, nada entra
+  assert.equal((await hook(TK, pagamento)).status, 401);
+  assert.equal((await call('PUT', '/api/admin/asaas/webhook', { token: 'curto' })).status, 400);
+  assert.equal((await call('PUT', '/api/admin/asaas/webhook', { token: TK })).status, 200);
+  assert.equal((await hook(null, pagamento)).status, 401);
+  assert.equal((await hook('token-errado-token-errado-token-errado-xx', pagamento)).status, 401);
+  assert.equal((await hook(TK, pagamento)).status, 200);
+  assert.equal((await hook(TK, { event: 'SUBSCRIPTION_CREATED', subscription: { id: 'sub_1' } })).status, 200); // ignorado
+  // atualização do mesmo pagamento não duplica
+  assert.equal((await hook(TK, { event: 'PAYMENT_REFUNDED', payment: { ...pagamento.payment, status: 'REFUNDED' } })).status, 200);
+  const lista = await call('GET', '/api/admin/asaas/doacoes');
+  assert.equal(lista.json.doacoes.length, 1);
+  assert.equal(lista.json.doacoes[0].status, 'REFUNDED');
+  assert.equal(lista.json.doacoes[0].recorrente, true);
+  assert.equal(lista.json.resumo.pagas, 0);
+  await hook(TK, pagamento);
+  assert.equal((await call('GET', '/api/admin/asaas/doacoes')).json.resumo.total, 50);
+  const st = await call('GET', '/api/admin/asaas');
+  assert.equal(st.json.webhookConfigurado, true);
+  assert.ok(!JSON.stringify(st.json).includes(TK));
+  // sem login o painel não lista
+  const guarda = cookie; cookie = '';
+  assert.equal((await call('GET', '/api/admin/asaas/doacoes')).status, 401);
+  cookie = guarda;
 });
 
 test('criptografia AES-GCM: ida e volta; adulteração falha', () => {

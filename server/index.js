@@ -9,7 +9,7 @@ import auth from './routes/auth.js';
 import transparencia from './routes/transparencia.js';
 import ouvidoria from './routes/ouvidoria.js';
 import arquivos, { UPLOAD_DIR } from './routes/arquivos.js';
-import { admin as asaasAdmin, checkout } from './routes/asaas.js';
+import { admin as asaasAdmin, checkout, webhook as asaasWebhook } from './routes/asaas.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(here, '..', 'public');
@@ -46,6 +46,9 @@ export function criarApp() {
   app.get('/healthz', async (_req, res) => {
     try { await query('select 1'); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
   });
+
+  // Webhook do Asaas: vem de servidor (sem Origin), autenticado por token próprio; fica fora da checagem de origem.
+  app.use('/api/asaas/webhook', asaasWebhook);
 
   // ----- API -----
   const api = express.Router();

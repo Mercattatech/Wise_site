@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import crypto from 'node:crypto';
+import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { query } from '../db.js';
 import { cifrar, criptografiaAtiva, decifrar, exigirAdmin } from '../security.js';
@@ -34,13 +35,15 @@ admin.use(exigirAdmin);
 
 admin.get('/', async (_req, res, next) => {
   try {
-    const { rows } = await query("select ambiente, ultimos4, atualizado_em, atualizado_por from integracoes where nome = 'asaas'");
-    const d = rows[0];
+    const { rows } = await query("select nome, ambiente, ultimos4, atualizado_em, atualizado_por from integracoes where nome in ('asaas','asaas_webhook')");
+    const d = rows.find((r) => r.nome === 'asaas');
+    const w = rows.find((r) => r.nome === 'asaas_webhook');
     res.set('Cache-Control', 'no-store');
     res.json({
       configurada: !!d, ambiente: d?.ambiente ?? null, ultimos4: d?.ultimos4 ?? null,
       atualizado_em: d?.atualizado_em ?? null, atualizado_por: d?.atualizado_por ?? null,
       criptografiaAtiva: criptografiaAtiva(),
+      webhookConfigurado: !!w, webhookUltimos4: w?.ultimos4 ?? null, webhookAtualizadoEm: w?.atualizado_em ?? null,
     });
   } catch (e) { next(e); }
 });
@@ -77,6 +80,44 @@ admin.post('/testar', async (_req, res, next) => {
 
 admin.delete('/', async (_req, res, next) => {
   try { await query("delete from integracoes where nome = 'asaas'"); res.json({ ok: true }); } catch (e) { next(e); }
+});
+
+// Token do webhook (o mesmo "Token de autenticação" cadastrado no Asaas, 32 a 255 caracteres)
+admin.put('/webhook', async (req, res, next) => {
+  try {
+    if (!criptografiaAtiva()) return res.status(503).json({ error: 'O servidor ainda não tem a variável ENCRYPTION_KEY.' });
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (token.length < 32 || token.length > 255 || /\s/.test(token)) {
+      return res.status(400).json({ error: 'O token do webhook precisa ter de 32 a 255 caracteres, sem espaços (é o mesmo que você cadastrou no Asaas).' });
+    }
+    await query(
+      `insert into integracoes (nome, ambiente, segredo_cifrado, ultimos4, atualizado_em, atualizado_por)
+       values ('asaas_webhook', 'production', $1, $2, now(), $3)
+       on conflict (nome) do update set segredo_cifrado = excluded.segredo_cifrado, ultimos4 = excluded.ultimos4,
+         atualizado_em = now(), atualizado_por = excluded.atualizado_por`,
+      [cifrar(token), token.slice(-4), req.admin.email],
+    );
+    res.json({ ok: true, ultimos4: token.slice(-4) });
+  } catch (e) { next(e); }
+});
+
+admin.delete('/webhook', async (_req, res, next) => {
+  try { await query("delete from integracoes where nome = 'asaas_webhook'"); res.json({ ok: true }); } catch (e) { next(e); }
+});
+
+// Doações recebidas (alimentadas pelo webhook)
+admin.get('/doacoes', async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      `select id, status, valor, valor_liquido, forma, recorrente, link_fatura, criada_em, paga_em, atualizado_em
+       from doacoes order by coalesce(paga_em, criada_em, atualizado_em) desc limit 100`);
+    const t = await query(
+      `select coalesce(sum(valor) filter (where status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH')),0)::float as total,
+              count(*) filter (where status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH'))::int as pagas,
+              count(*) filter (where status = 'PENDING')::int as pendentes from doacoes`);
+    res.set('Cache-Control', 'no-store');
+    res.json({ doacoes: rows.map((r) => ({ ...r, valor: Number(r.valor), valor_liquido: r.valor_liquido == null ? null : Number(r.valor_liquido) })), resumo: t.rows[0] });
+  } catch (e) { next(e); }
 });
 
 // ---------- público: cria o link de pagamento de uma doação ----------
@@ -120,4 +161,43 @@ checkout.post('/', limite, async (req, res, next) => {
     console.error('Falha ao falar com o Asaas:', e.message);
     res.status(502).json({ error: 'Não foi possível iniciar o pagamento agora. Tente novamente em instantes.' });
   }
+});
+
+// ---------- público: o Asaas avisa aqui quando um pagamento muda de situação ----------
+// Autenticado pelo cabeçalho "asaas-access-token", que precisa ser igual ao token cadastrado no painel.
+export const webhook = Router();
+const hash = (t) => crypto.createHash('sha256').update(String(t)).digest();
+const pagos = new Set(['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH']);
+
+webhook.post('/', express.json({ limit: '1mb' }), async (req, res, next) => {
+  try {
+    if (!criptografiaAtiva()) return res.status(401).json({ error: 'Não autorizado.' });
+    const { rows } = await query("select segredo_cifrado from integracoes where nome = 'asaas_webhook'");
+    const recebido = req.headers['asaas-access-token'];
+    // Compara hashes de mesmo tamanho (tempo constante); sem token configurado, nada é aceito.
+    if (!rows[0] || typeof recebido !== 'string' || !crypto.timingSafeEqual(hash(recebido), hash(decifrar(rows[0].segredo_cifrado)))) {
+      return res.status(401).json({ error: 'Não autorizado.' });
+    }
+    const p = req.body?.payment;
+    const evento = String(req.body?.event || '').slice(0, 60);
+    // Eventos que não são de cobrança (assinatura, conta...) são aceitos e ignorados.
+    if (!p || !p.id || !/^[A-Za-z0-9_-]{3,80}$/.test(String(p.id))) return res.json({ ok: true, ignorado: true });
+    const data = (v) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v) : null);
+    await query(
+      `insert into doacoes (id, evento, status, valor, valor_liquido, forma, recorrente, assinatura_id, cliente_id, link_fatura, criada_em, paga_em, atualizado_em)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now())
+       on conflict (id) do update set evento = excluded.evento, status = excluded.status, valor = excluded.valor,
+         valor_liquido = excluded.valor_liquido, forma = excluded.forma, recorrente = excluded.recorrente,
+         assinatura_id = excluded.assinatura_id, cliente_id = excluded.cliente_id, link_fatura = excluded.link_fatura,
+         criada_em = coalesce(doacoes.criada_em, excluded.criada_em),
+         paga_em = coalesce(excluded.paga_em, doacoes.paga_em), atualizado_em = now()`,
+      [
+        p.id, evento, String(p.status || '').slice(0, 40), Number(p.value) || 0, p.netValue == null ? null : Number(p.netValue),
+        String(p.billingType || '').slice(0, 20) || null, !!p.subscription, p.subscription ? String(p.subscription).slice(0, 80) : null,
+        p.customer ? String(p.customer).slice(0, 80) : null, p.invoiceUrl ? String(p.invoiceUrl).slice(0, 500) : null,
+        data(p.dateCreated), pagos.has(p.status) ? data(p.confirmedDate || p.paymentDate || p.clientPaymentDate) || new Date() : null,
+      ],
+    );
+    res.json({ ok: true });
+  } catch (e) { next(e); }
 });
