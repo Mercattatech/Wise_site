@@ -5,14 +5,17 @@
   "description": "Site da Associação Wise Madness (Node.js + PostgreSQL)",
   "type": "module",
   "main": "server/index.js",
-  "engines": { "node": ">=22.9" },
+  "engines": {
+    "node": ">=22.9"
+  },
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch --env-file-if-exists=.env server/index.js",
     "migrate": "node server/cli.js migrate",
     "admin:criar": "node server/cli.js admin-criar",
     "admin:senha": "node server/cli.js admin-senha",
-    "test": "node --test"
+    "test": "node --test",
+    "coolify": "node scripts/coolify-deploy.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

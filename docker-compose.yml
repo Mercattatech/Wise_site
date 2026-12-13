@@ -1,30 +1,52 @@
-# Desenvolvimento local: Postgres + app.   docker compose up --build   →   http://localhost:3000
-# (No Coolify você não precisa deste arquivo: crie o PostgreSQL como recurso e o app pelo Dockerfile.)
+# Wise Madness · Coolify (app Node.js + PostgreSQL no mesmo "resource").
+#
+# No Coolify: New Resource → Docker Compose (de um repositório Git), arquivo /docker-compose.yml.
+# As variáveis SERVICE_* são "mágicas": o Coolify gera as senhas e o domínio sozinho e guarda
+# (elas não mudam nos próximos deploys). Você só precisa informar ADMIN_EMAIL e ADMIN_PASSWORD.
+# Para rodar no seu computador use docker-compose.dev.yml.
 services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - SERVICE_FQDN_APP_3000
+      - NODE_ENV=production
+      - PORT=3000
+      - UPLOAD_DIR=/data/uploads
+      - PUBLIC_URL=${SERVICE_URL_APP_3000}
+      - DATABASE_URL=postgres://wise:${SERVICE_PASSWORD_DB}@db:5432/wise
+      - ENCRYPTION_KEY=${SERVICE_PASSWORD_64_ENCRYPTION}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:?Informe o e-mail do primeiro administrador}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+    volumes:
+      - uploads:/data/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: wise
-      POSTGRES_PASSWORD: wise
-      POSTGRES_DB: wise
-    volumes: [dbdata:/var/lib/postgresql/data]
+      - POSTGRES_USER=wise
+      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}
+      - POSTGRES_DB=wise
+    volumes:
+      - dbdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wise"]
+      test: ["CMD-SHELL", "pg_isready -U wise -d wise"]
       interval: 5s
-      retries: 10
-  app:
-    build: .
-    depends_on:
-      db: { condition: service_healthy }
-    environment:
-      DATABASE_URL: postgres://wise:wise@db:5432/wise
-      PUBLIC_URL: http://localhost:3000
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-desenvolvimento-troque-esta-chave-por-uma-longa}
-      ADMIN_EMAIL: admin@example.com
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-troque-esta-senha-123}
-      NODE_ENV: development
-    ports: ["3000:3000"]
-    volumes: [uploads:/data/uploads]
+      timeout: 5s
+      retries: 12
+
 volumes:
-  dbdata:
   uploads:
+  dbdata:

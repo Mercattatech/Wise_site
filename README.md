@@ -20,7 +20,9 @@ Site da Associação Wise Madness (wisemadness.org.br) com área administrativa 
 | `server/security.js` | Senhas (scrypt), sessões, proteção CSRF, criptografia AES-256-GCM |
 | `server/cli.js` | Comandos: `migrate`, `admin-criar`, `admin-senha` |
 | `db/001_schema.sql`, `db/002_seed.sql` | Tabelas e conteúdo inicial da Transparência |
-| `Dockerfile`, `docker-compose.yml`, `.env.example` | Deploy e desenvolvimento |
+| `Dockerfile`, `docker-compose.yml` | Imagem do app e stack do Coolify (app + PostgreSQL) |
+| `docker-compose.dev.yml`, `.env.example` | Desenvolvimento local |
+| `scripts/coolify-deploy.mjs` | `npm run coolify`: publica no Coolify com um comando |
 
 ## Rodar no seu computador
 
@@ -32,7 +34,7 @@ cp .env.example .env        # preencha DATABASE_URL, ENCRYPTION_KEY, ADMIN_EMAIL
 npm run dev                 # lê o .env sozinho → http://localhost:3000
 ```
 
-Ou, com Docker: `docker compose up --build` (sobe app + Postgres; admin `admin@example.com` / senha do `docker-compose.yml`).
+Ou, com Docker: `docker compose -f docker-compose.dev.yml up --build` (sobe app + Postgres; admin `admin@example.com` / senha no `docker-compose.dev.yml`).
 
 Testes (precisam de um banco vazio): `TEST_DATABASE_URL=postgres://localhost/wise_test npm test`.
 
@@ -40,31 +42,44 @@ Testes (precisam de um banco vazio): `TEST_DATABASE_URL=postgres://localhost/wis
 
 > O Coolify precisa de uma **VPS** (Hostinger → VPS, Ubuntu 22.04/24.04, 2 GB de RAM ou mais). Hospedagem compartilhada não roda Docker nem Coolify.
 
-1. **Instalar o Coolify na VPS:** conecte por SSH e rode o instalador oficial (`curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash`). Depois acesse `http://IP-DA-VPS:8000` e crie a conta de administrador. A Hostinger também oferece um template "Coolify" ao criar a VPS.
-2. **DNS:** no domínio, crie um registro **A** `@` (e `www`) apontando para o IP da VPS.
-3. **Banco:** no Coolify, **Project → New Resource → Database → PostgreSQL 16**. Inicie e copie a **Postgres URL (internal)**.
-4. **Aplicação:** **New Resource → Public/Private Repository** → repositório `Mercattatech/Wise_site`, branch `main`, **Build Pack: Dockerfile**, porta **3000**.
-5. **Domínio:** em *Domains* coloque `https://www.wisemadness.org.br` (o Coolify emite o HTTPS/Let's Encrypt sozinho).
-6. **Variáveis de ambiente** (aba *Environment Variables*):
+### Passo 0 (uma vez): VPS + Coolify + DNS
 
-   | Variável | Valor |
-   | --- | --- |
-   | `DATABASE_URL` | a Postgres URL (internal) do passo 3 |
-   | `PUBLIC_URL` | `https://www.wisemadness.org.br` |
-   | `ENCRYPTION_KEY` | gere com `openssl rand -base64 48` e **guarde uma cópia segura** |
-   | `ADMIN_EMAIL` | e-mail do primeiro administrador |
-   | `ADMIN_PASSWORD` | senha (mínimo 10 caracteres). **Apague depois do primeiro deploy** |
-   | `NODE_ENV` | `production` |
+1. Crie a VPS na Hostinger (há um template "Coolify" ao escolher o sistema; se preferir, use Ubuntu limpo).
+2. Se não usou o template, instale o Coolify por SSH: `curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash`. Depois acesse `http://IP-DA-VPS:8000` e crie a conta.
+3. No Coolify: **Settings → Advanced → ligue "API Access"**, e em **Keys & Tokens → API tokens** crie um token com permissão **write**.
+4. No DNS do domínio, crie um registro **A** (`@` e `www`) apontando para o IP da VPS.
+5. Se o repositório do GitHub for **privado**: no Coolify, **Keys & Tokens → Private Keys** crie/importe uma chave, cadastre a parte pública como *Deploy key* no repositório e guarde o UUID da chave (use em `COOLIFY_DEPLOY_KEY_UUID`).
 
-7. **Volume dos arquivos enviados:** aba *Persistent Storage* → adicione um volume montado em **`/data`**. Sem ele, os PDFs enviados pelo painel somem a cada novo deploy.
-8. **Health check:** caminho `/healthz`. Clique em **Deploy**.
-9. **Backups:** no recurso PostgreSQL, ative *Backups* (agendado, com destino S3 se possível). Faça também backup do volume `/data`.
+### Publicar com um comando
 
-Deploy automático: ative o *webhook* do GitHub no Coolify para publicar a cada push na `main`.
+No seu computador, dentro da pasta do projeto:
 
-### Primeiro acesso
+```bash
+npm run coolify
+```
 
-Abra `https://seu-dominio/#adm` e entre com `ADMIN_EMAIL`/`ADMIN_PASSWORD`. Depois **apague `ADMIN_PASSWORD`** das variáveis e use **Alterar senha** no painel.
+Ele pergunta o endereço do Coolify, o token, o domínio e o e-mail do administrador, e então: cria o projeto, cria o app a partir do `docker-compose.yml` (**app Node.js + PostgreSQL + volumes**), liga o domínio com HTTPS, define as variáveis e dispara o deploy. No final mostra o login e uma senha inicial gerada. O Coolify gera sozinho a senha do banco e a `ENCRYPTION_KEY`.
+
+Sem perguntas (para repetir ou automatizar):
+
+```bash
+COOLIFY_URL=https://coolify.seudominio.com COOLIFY_TOKEN=xxxx \
+SITE_DOMAIN=https://www.wisemadness.org.br ADMIN_EMAIL=adm@wisemadness.com.br \
+npm run coolify
+```
+
+É seguro rodar de novo: se o app já existe, só atualiza e publica outra vez. Depois de publicar, ative o **webhook** do GitHub no Coolify para publicar a cada push na `main`.
+
+### Pelo painel do Coolify (sem o comando)
+
+**New Resource → Docker Compose** (repositório Git `Mercattatech/Wise_site`, branch `main`, arquivo `/docker-compose.yml`). Informe `ADMIN_EMAIL` e `ADMIN_PASSWORD`, defina o domínio do serviço `app` e clique em **Deploy**. Volumes e senhas já vêm no compose.
+
+### Depois do deploy
+
+- Abra `https://seu-dominio/#adm`, entre e troque a senha em **Alterar senha**. Depois **apague `ADMIN_PASSWORD`** nas variáveis do Coolify.
+- Ative os **backups** do banco (Coolify → o recurso → *Backups*) e faça cópia do volume `uploads` (PDFs enviados).
+- Anote a `ENCRYPTION_KEY` (Coolify → Environment Variables) em um lugar seguro.
+- Cadastre a chave do Asaas em `#adm` → **Doações (Asaas)** (veja abaixo).
 
 Comandos pelo terminal do contêiner (Coolify → app → *Terminal*):
 
