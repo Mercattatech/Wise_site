@@ -215,12 +215,14 @@ test('painel de doações: séries dia/mês/ano e publicação na Transparência
 test('PIX com QR Code: chave Pix do Asaas → QR estático (Asaas simulado)', async () => {
   // grava uma chave "do Asaas" direto no banco (a validação real da chave é coberta em outro teste)
   await query("insert into integracoes (nome, ambiente, segredo_cifrado, ultimos4, atualizado_por) values ('asaas','sandbox',$1,'abcd','teste') on conflict (nome) do update set segredo_cifrado = excluded.segredo_cifrado", [cifrar('$aact_hmlg_chave_falsa_para_teste_1234567890')]);
-  const real = globalThis.fetch; const vistos = [];
+  const real = globalThis.fetch; const vistos = []; let modoSoId = false;
   globalThis.fetch = async (url, opts) => {
     const u = String(url);
     if (!u.startsWith('https://api-sandbox.asaas.com')) return real(url, opts);
     vistos.push([opts?.method || 'GET', u, opts?.body && JSON.parse(opts.body), opts?.headers?.access_token]);
-    if (u.includes('/pix/addressKeys')) return new Response(JSON.stringify({ data: [{ id: 'k-cnpj', type: 'CNPJ' }, { id: 'k-evp', type: 'EVP' }] }), { status: 200 });
+    if (u.includes('/pix/addressKeys')) return new Response(JSON.stringify({ data: [{ id: 'k-cnpj', key: '13890668000101', type: 'CNPJ' }, { id: 'k-evp', key: 'ed41a71a-valor-evp', type: 'EVP' }] }), { status: 200 });
+    if (u.endsWith('/pix/qrCodes/static') && opts.body.includes('SO_ID') ) return new Response('{}', { status: 500 });
+    if (u.endsWith('/pix/qrCodes/static') && modoSoId && !opts.body.includes('"k-evp"')) return new Response(JSON.stringify({ errors: [{ code: 'invalid_action', description: 'Chave Pix não encontrada.' }] }), { status: 400 });
     if (u.endsWith('/pix/qrCodes/static')) return new Response(JSON.stringify({ id: 'qr1', encodedImage: 'iVBORw0KGgo=', payload: '00020126...6304ABCD', expirationDate: 'x' }), { status: 200 });
     return new Response('{}', { status: 404 });
   };
@@ -230,10 +232,15 @@ test('PIX com QR Code: chave Pix do Asaas → QR estático (Asaas simulado)', as
     assert.equal(r.json.qr, 'data:image/png;base64,iVBORw0KGgo=');
     assert.equal(r.json.payload, '00020126...6304ABCD');
     const criar = vistos.find((v) => v[1].endsWith('/pix/qrCodes/static'));
-    assert.equal(criar[2].addressKey, 'k-evp');                 // prefere chave aleatória
+    assert.equal(criar[2].addressKey, 'ed41a71a-valor-evp');    // prefere a chave aleatória, pelo VALOR da chave
     assert.equal(criar[2].value, 25);
     assert.equal(criar[2].allowsMultiplePayments, false);       // uso único
     assert.equal(criar[3], '$aact_hmlg_chave_falsa_para_teste_1234567890');
+    // se o Asaas só reconhecer o id da chave, o servidor tenta o id
+    modoSoId = true; vistos.length = 0;
+    const r2 = await call('POST', '/api/doacoes/pix', { valor: 25 });
+    assert.equal(r2.status, 200, JSON.stringify(r2.json));
+    assert.equal(vistos.filter((v) => v[1].endsWith('/qrCodes/static')).at(-1)[2].addressKey, 'k-evp');
     assert.equal((await call('POST', '/api/doacoes/pix', { valor: 9 })).status, 400);
     assert.equal((await call('POST', '/api/doacoes/pix', { valor: 'x' })).status, 400);
   } finally { globalThis.fetch = real; await query("delete from integracoes where nome = 'asaas'"); }
