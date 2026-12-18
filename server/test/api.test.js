@@ -284,6 +284,8 @@ test('conteúdo do site: coleções novas, seed carregado, só admin edita', asy
   const todos = await call('GET', '/api/transparencia');
   const cols = new Set(todos.json.map((r) => r.colecao));
   for (const c of ['site', 'stats', 'timeline', 'servicos', 'projetos', 'acontece', 'parceiros', 'faq']) assert.ok(cols.has(c), 'seed de ' + c);
+  const textos = todos.json.find((r) => r.colecao === 'site' && r.id === 'textos');
+  assert.equal(textos.data.faixa, '');                        // faixa de protótipo removida do topo
   assert.equal((await call('PUT', '/api/transparencia/projetos/hack', { data: { nome: 'x' } })).status, 401);
   cookie = guarda;
   assert.equal((await call('PUT', '/api/transparencia/projetos/teste-projeto', { data: { nome: 'Teste', area: 'Esporte', resumo: 'r', img: '', texto: ['a'], contatos: [] } })).status, 200);
