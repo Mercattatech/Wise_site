@@ -79,7 +79,7 @@ table.at small{color:var(--muted);display:block}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-const NAV = [['adm', 'Painel'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da página'], ['-'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-recebidas', 'Painel de doações'], ['adm-doacoes', 'Integração Asaas'], ['adm-arquivos', 'Arquivos enviados']];
+const NAV = [['adm', 'Painel'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da página'], ['-'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-recebidas', 'Painel de doações'], ['adm-doacoes', 'Integração Asaas'], ['adm-arquivos', 'Arquivos enviados'], ['adm-usuarios', 'Usuários']];
 const COLLECTION_BY = { parceria: 'parcerias', documento: 'documentos', conta: 'contas', dirigente: 'dirigentes', unidade: 'unidades' };
 const LIST_ROUTE = { parcerias: 'adm-parcerias', documentos: 'adm-documentos', contas: 'adm-contas', dirigentes: 'adm-diretoria', unidades: 'adm-unidades' };
 
@@ -534,6 +534,45 @@ async function bindRecebidas() {
   load();
 }
 
+
+// ---------- usuários do painel ----------
+function usuarios() {
+  return `<h2>Usuários</h2>
+<p class="sub">Quem pode entrar na área administrativa. A senha de um novo usuário (ou redefinida) aparece <b>uma única vez</b>: copie e envie para a pessoa.</p>
+<form id="uForm" class="adm-bar" autocomplete="off" style="justify-content:flex-start"><input id="uEmail" type="email" placeholder="email@wisemadness.com.br" required style="min-width:280px"><button class="ab solid" type="submit" id="uAdd">Criar usuário</button></form>
+<div id="uBox"></div>
+<div id="uList" class="muted">Carregando…</div>`;
+}
+async function bindUsuarios() {
+  const box = $('#uBox');
+  const mostrarSenha = (r, titulo) => {
+    const texto = `Olá! Segue o seu acesso à área administrativa do site da Wise Madness:\n\nEndereço: ${location.origin}/#adm\nE-mail: ${r.email}\nSenha: ${r.senha}\n\nNo primeiro acesso, clique em "Alterar senha" (no topo da página) e crie uma senha só sua.`;
+    box.innerHTML = `<div style="border:1.5px solid var(--ink);border-radius:12px;padding:16px 18px;margin:0 0 22px"><b>${esc(titulo)}</b><p class="small muted" style="margin:6px 0 10px">Esta senha não será mostrada de novo.</p><textarea id="uTxt" readonly rows="7" style="width:100%;font:inherit;font-size:.92rem;border:1.5px solid var(--line);border-radius:10px;padding:10px">${esc(texto)}</textarea><button class="ab solid" type="button" id="uCopy" style="margin-top:8px">Copiar texto para enviar</button></div>`;
+    $('#uCopy').onclick = async () => { try { await navigator.clipboard.writeText(texto); } catch (e) { $('#uTxt').select(); document.execCommand && document.execCommand('copy'); } $('#uCopy').textContent = 'Copiado!'; };
+  };
+  const carregar = async () => {
+    try {
+      const us = await usuariosApi.listar();
+      $('#uList').className = '';
+      $('#uList').innerHTML = `<table class="at"><thead><tr><th>E-mail</th><th>Criado em</th><th>Último acesso</th><th></th></tr></thead><tbody>${us.map(u => `<tr><td><b>${esc(u.email)}</b>${u.email === CAP.email ? ' <span class="pill off">você</span>' : ''}</td><td>${esc(fmtDT(u.criado_em))}</td><td>${u.ultimo_login ? esc(fmtDT(u.ultimo_login)) : '–'}</td><td class="r"><button class="ab" type="button" data-reset="${u.id}">Nova senha</button> ${u.email === CAP.email ? '' : `<button class="ab red" type="button" data-del="${u.id}" data-em="${esc(u.email)}">Remover</button>`}</td></tr>`).join('')}</tbody></table>`;
+      document.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => {
+        if (!(await confirmBox('Gerar nova senha?', 'A senha atual deixa de funcionar e a pessoa será desconectada.', 'Gerar nova senha'))) return;
+        try { mostrarSenha(await usuariosApi.redefinir(b.dataset.reset), 'Nova senha gerada'); } catch (e) { toast(e.message, true); }
+      });
+      document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+        if (!(await confirmBox('Remover usuário?', `${b.dataset.em} perde o acesso ao painel agora.`, 'Remover', true))) return;
+        try { await usuariosApi.remover(b.dataset.del); toast('Usuário removido.'); carregar(); } catch (e) { toast(e.message, true); }
+      });
+    } catch (e) { $('#uList').textContent = 'Não foi possível carregar os usuários agora.'; }
+  };
+  $('#uForm').onsubmit = async ev => {
+    ev.preventDefault(); const b = $('#uAdd'); b.disabled = true;
+    try { const r = await usuariosApi.criar($('#uEmail').value.trim()); $('#uEmail').value = ''; mostrarSenha(r, 'Usuário criado: ' + r.email); await carregar(); }
+    catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+  };
+  carregar();
+}
+
 const ADM = window.ADM = {
   isEditing: () => S_.editing,
   guardLeave() {
@@ -561,7 +600,7 @@ const ADM = window.ADM = {
       'adm-contas': () => simpleList('Contas bancárias', 'Contas de doações, recursos próprios e projetos incentivados. As contas das parcerias são editadas em cada parceria.', 'conta', L.contas, ['Grupo', 'Uso', 'Banco', 'Agência', 'Conta'], r => [esc(r.grupo), `<b>${esc(r.uso)}</b>`, esc(r.banco), esc(r.agencia), esc(r.conta)]),
       'adm-diretoria': () => simpleList('Diretoria', 'Dirigentes eleitos, com cargo e mandato.', 'dirigente', L.dirigentes, ['Nome', 'Cargo', 'Mandato'], r => [`<b>${esc(r.nome)}</b>`, r.cargo ? esc(r.cargo) : '<span class="pill warn">Informar</span>', r.mandatoIni ? `${dt(r.mandatoIni)}${r.mandatoFim ? ' a ' + dt(r.mandatoFim) : ''}` : '–']),
       'adm-unidades': () => simpleList('Unidades', 'Unidades de atendimento e sede.', 'unidade', L.unidades, ['Código', 'Nome', 'Telefone', 'Endereço'], r => [esc(r.codigo), `<b>${esc(r.nome)}</b><small>${esc(r.tipo)}</small>`, esc(r.tel), r.protegido ? '<span class="pill off">Oculto</span>' : esc(r.end)]),
-      'adm-ouvidoria': ouvidoria, 'adm-doacoes': doacoes, 'adm-recebidas': recebidas, 'adm-arquivos': arquivos,
+      'adm-ouvidoria': ouvidoria, 'adm-doacoes': doacoes, 'adm-recebidas': recebidas, 'adm-usuarios': usuarios, 'adm-arquivos': arquivos,
     };
     return shell(h, (views[h] || painel)());
   },
@@ -580,6 +619,7 @@ const ADM = window.ADM = {
     if (h === 'adm-arquivos') loadAssets();
     if (h === 'adm-doacoes') bindDoacoes();
     if (h === 'adm-recebidas') bindRecebidas();
+    if (h === 'adm-usuarios') bindUsuarios();
   },
 };
 

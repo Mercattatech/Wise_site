@@ -10,6 +10,7 @@ import auth from './routes/auth.js';
 import transparencia from './routes/transparencia.js';
 import ouvidoria from './routes/ouvidoria.js';
 import arquivos, { UPLOAD_DIR } from './routes/arquivos.js';
+import usuarios from './routes/usuarios.js';
 import { admin as asaasAdmin, checkout, pix, webhook as asaasWebhook } from './routes/asaas.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,6 +63,7 @@ export function criarApp() {
   api.use('/ouvidoria', ouvidoria);
   api.use('/arquivos', arquivos);
   api.use('/admin/asaas', asaasAdmin);
+  api.use('/admin/usuarios', usuarios);
   api.use('/doacoes/checkout', checkout);
   api.use('/doacoes/pix', pix);
   api.use((_req, res) => res.status(404).json({ error: 'Não encontrado.' }));

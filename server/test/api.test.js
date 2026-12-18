@@ -246,6 +246,39 @@ test('PIX com QR Code: chave Pix do Asaas → QR estático (Asaas simulado)', as
   } finally { globalThis.fetch = real; await query("delete from integracoes where nome = 'asaas'"); }
 });
 
+test('usuários: criar com senha gerada, entrar, redefinir, remover', async () => {
+  const guarda = cookie;
+  cookie = '';
+  assert.equal((await call('GET', '/api/admin/usuarios')).status, 401);
+  assert.equal((await call('POST', '/api/admin/usuarios', { email: 'x@y.com' })).status, 401);
+  cookie = guarda;
+  assert.equal((await call('POST', '/api/admin/usuarios', { email: 'invalido' })).status, 400);
+  const novo = await call('POST', '/api/admin/usuarios', { email: 'Novo.Usuario@WiseMadness.com.br' });
+  assert.equal(novo.status, 200);
+  assert.equal(novo.json.email, 'novo.usuario@wisemadness.com.br');
+  assert.ok(novo.json.senha && novo.json.senha.length >= 16);
+  assert.equal((await call('POST', '/api/admin/usuarios', { email: 'novo.usuario@wisemadness.com.br' })).status, 409);
+  const lista = await call('GET', '/api/admin/usuarios');
+  assert.ok(!JSON.stringify(lista.json).includes('scrypt'));             // nunca expõe hash
+  const alvo = lista.json.find((u) => u.email === 'novo.usuario@wisemadness.com.br');
+  // o novo usuário consegue entrar
+  const meuCookie = cookie; cookie = '';
+  assert.equal((await call('POST', '/api/auth/login', { email: alvo.email, password: novo.json.senha })).status, 200);
+  cookie = meuCookie;
+  // redefinir: senha antiga para de funcionar
+  const nova = await call('POST', `/api/admin/usuarios/${alvo.id}/senha`, {});
+  assert.equal(nova.status, 200);
+  cookie = '';
+  assert.equal((await call('POST', '/api/auth/login', { email: alvo.email, password: novo.json.senha })).status, 401);
+  assert.equal((await call('POST', '/api/auth/login', { email: alvo.email, password: nova.json.senha })).status, 200);
+  cookie = meuCookie;
+  // não pode remover a si mesmo; pode remover outro
+  const eu = lista.json.find((u) => u.email === EMAIL);
+  assert.equal((await call('DELETE', `/api/admin/usuarios/${eu.id}`)).status, 400);
+  assert.equal((await call('DELETE', `/api/admin/usuarios/${alvo.id}`)).status, 200);
+  assert.equal((await call('GET', '/api/admin/usuarios')).json.length, 1);
+});
+
 test('criptografia AES-GCM: ida e volta; adulteração falha', () => {
   const segredo = '$aact_prod_abcdefghijklmnopqrstuvwxyz';
   const c = cifrar(segredo);
