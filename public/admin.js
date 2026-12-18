@@ -220,6 +220,7 @@ SCHEMAS.site = [
   ['Página de doação', [tx('dc_titulo', 'Título', 'text', { wide: 1 }), tx('dc_lead', 'Texto de abertura', 'textarea'), tx('dc_foto', 'Foto', 'file'), tx('dc_foto_alt', 'Descrição da foto', 'text', { wide: 1 }), tx('dc_onde_titulo', 'Título "para onde vai"'), tx('dc_onde', 'Lista "para onde vai a doação"', 'textarea', { hint: 'Um item por linha.' }), tx('dc_transp', 'Frase sobre transparência', 'textarea'), tx('dc_faq_titulo', 'Título das perguntas')]],
   ['Perguntas, termos e privacidade', [tx('fq_titulo', 'Título das perguntas frequentes'), tx('termos_titulo', 'Termos de uso · título'), tx('termos_texto', 'Termos de uso · texto', 'textarea', { hint: 'Separe os parágrafos com uma linha em branco.' }), tx('priv_titulo', 'Privacidade · título'), tx('priv_texto', 'Privacidade · texto', 'textarea', { hint: 'Separe os parágrafos com uma linha em branco.' })]],
   ['Rodapé', [tx('rodape_texto', 'Texto abaixo do logo', 'textarea')]],
+  ['Botão do WhatsApp (canto da tela)', [tx('wa_numero', 'Número com DDD', 'text', { hint: 'Ex.: +55 14 3208-7400. Deixe vazio para esconder o botão.' }), tx('wa_rotulo', 'Texto do botão (computador)'), tx('wa_mensagem', 'Mensagem pronta ao abrir a conversa', 'textarea')]],
 ];
 SCHEMAS.org = [
   ['Dados da associação', [F('nome', 'Nome', 'text', { req: 1 }), F('cnpj', 'CNPJ'), F('abertura', 'Ativa desde'), F('email', 'E-mail'), F('tel', 'Telefone'), F('horario', 'Horário de atendimento'), F('sede', 'Endereço da sede', 'text', { wide: 1 })]],

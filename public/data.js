@@ -294,6 +294,7 @@ Object.assign(SERVICOS[1], { tituloHome: 'Acolhimento institucional', tagHome: '
 const TX = {
   faixa: 'Protótipo de redesign. Textos e documentos vêm do site atual (08/11/2026); valores marcados “em revisão” precisam de confirmação da Wise.',
   rodape_texto: 'Arte, cultura, esporte e acolhimento para crianças e adolescentes de Bauru desde 2006.',
+  wa_numero: '+55 14 3208-7400', wa_rotulo: 'Fale conosco', wa_mensagem: 'Olá! Vim pelo site da Wise Madness e gostaria de falar com a equipe.',
 
   hero_selo: 'Desde 2006 em Bauru',
   hero_titulo: 'Juntos, transformamos vidas e construímos um futuro melhor',
