@@ -41,6 +41,7 @@ table.at small{color:var(--muted);display:block}
 .af .req{color:var(--red-d)}
 .af input[type=text],.af input[type=date],.af input[type=number],.af select,.af textarea{width:100%;font:inherit;font-size:.97rem;padding:11px 12px;border:1.5px solid #C9CED4;border-radius:10px;background:#fff}
 .af textarea{min-height:90px;resize:vertical}
+.af .hint.dim{background:var(--soft);border-radius:8px;padding:9px 12px;line-height:1.5}
 .af .hint{font-size:.84rem;color:var(--muted);margin-top:4px}
 .af .bad{border-color:var(--red-d)!important;background:#FFF7F7}
 .af .file{display:flex;gap:8px;align-items:center}
@@ -156,12 +157,24 @@ const toContatos = a => (a || []).map(([nome, tel]) => ({ nome, tel }));
 const fromContatos = a => (a || []).filter(c => (c.nome || '').trim() || (c.tel || '').trim()).map(c => [c.nome.trim(), c.tel.trim()]);
 const toIds = a => (a || []).join(', ');
 const fromIds = v => String(v || '').split(/[,\s]+/).filter(Boolean);
+// Tamanhos recomendados das imagens (mostrados embaixo de cada campo de foto)
+const DIM = {
+  hero:   { w: 1920, h: 1080, min: 1600, max: 2200, forma: 'horizontal, proporção 16:9', onde: 'Fundo da abertura da página inicial, em tela cheia. O título fica na esquerda e escurece a foto: deixe o assunto principal (rostos, grupo) no centro e na direita.' },
+  quem:   { w: 1200, h: 800, min: 900, max: 1600, forma: 'horizontal, proporção 3:2', onde: 'Ao lado da missão e da visão, na página Quem somos. Aparece inteira, sem cortes.' },
+  doe:    { w: 1200, h: 800, min: 900, max: 1600, forma: 'horizontal, proporção 3:2', onde: 'Abaixo do título da página de doação. As bordas podem ser cortadas um pouco.' },
+  servico:{ w: 1200, h: 900, min: 900, max: 1600, forma: 'horizontal, proporção 4:3', onde: 'Cartão grande do serviço (página inicial e "O que fazemos"), com texto por cima na parte de baixo: deixe a parte de baixo da foto "calma".' },
+  projeto:{ w: 1200, h: 900, min: 800, max: 1600, forma: 'proporção 4:3 (horizontal)', onde: 'Cartão do projeto (4:3) e faixa larga no topo da página do projeto, que corta em cima e embaixo: mantenha o assunto no centro. Para cartaz vertical, marque "A imagem é um cartaz".' },
+  evento: { w: 1200, h: 900, min: 800, max: 1600, forma: 'proporção 4:3 (horizontal)', onde: 'Capa do cartão em Acontece (4:3) e, na página do item, ao lado do texto.' },
+  galeria:{ w: 900, h: 1200, min: 600, max: 1400, forma: 'vertical, proporção 3:4', onde: 'Galeria da página do item. As fotos aparecem em colunas 3:4; fotos horizontais são cortadas nas laterais.' },
+  logo:   { w: 400, h: 160, min: 240, max: 800, forma: 'horizontal, PNG com fundo transparente', onde: 'Quadro branco de 150 × 96 px na lista de parceiros. A logo cabe inteira, sem cortes: prefira margem pequena.' },
+};
+const dimHTML = d => d ? `<p class="hint dim"><b>Tamanho ideal:</b> ${d.w} × ${d.h} px (${d.forma}). Mínimo: ${d.min} px de largura. JPG, PNG ou WebP, até 20 MB. Fotos maiores que ${d.max} px são reduzidas automaticamente.<br><b>Onde aparece:</b> ${d.onde}</p>` : '';
 const FP = (extra = {}) => F('texto', '', 'rep', Object.assign({ wide: 1, add: 'Adicionar parágrafo', fields: [F('p', 'Parágrafo', 'textarea', { wide: 1 })] }, extra));
 const FC = () => F('contatos', '', 'rep', { wide: 1, add: 'Adicionar contato', fields: [F('nome', 'Nome ou descrição'), F('tel', 'Telefone ou informação')] });
 
 const detalhes = [F('publico', 'Para quem'), F('onde', 'Onde'), F('quando', 'Quando')];
 SCHEMAS.servico = [
-  ['Serviço', [F('titulo', 'Título', 'text', { req: 1, wide: 1 }), F('resumo', 'Resumo (abre a página do serviço)', 'textarea', { req: 1, wide: 1 }), F('img', 'Foto', 'file', { wide: 1, hint: 'Deixe vazio para um cartão sem foto (como o do acolhimento, para proteger as crianças).' })]],
+  ['Serviço', [F('titulo', 'Título', 'text', { req: 1, wide: 1 }), F('resumo', 'Resumo (abre a página do serviço)', 'textarea', { req: 1, wide: 1 }), F('img', 'Foto', 'file', { wide: 1, dim: DIM.servico, hint: 'Deixe vazio para um cartão sem foto (como o do acolhimento, para proteger as crianças).' })]],
   ['Cartão na página inicial', [F('tituloHome', 'Título curto'), F('tagHome', 'Etiqueta', 'text', { hint: 'Ex.: 565 por dia' }), F('resumoHome', 'Texto do cartão', 'textarea', { wide: 1 })]],
   ['Cartão em "O que fazemos"', [F('tagLista', 'Etiqueta', 'text', { hint: 'Ex.: 6 a 15 anos' })]],
   ['Informações da página', detalhes],
@@ -171,7 +184,7 @@ SCHEMAS.servico = [
   ['Posição', [F('ordem', 'Ordem de exibição', 'number', { hint: 'Menor número aparece primeiro.' })]],
 ];
 SCHEMAS.projeto = [
-  ['Projeto', [F('nome', 'Nome', 'text', { req: 1 }), F('area', 'Área', 'select', { opts: AREAS_PROJETO }), F('resumo', 'Resumo (cartão e abertura da página)', 'textarea', { req: 1, wide: 1 }), F('img', 'Foto ou cartaz', 'file', { wide: 1 }), F('poster', 'A imagem é um cartaz (aparece ao lado do texto, sem cortar)', 'check', { wide: 1 })]],
+  ['Projeto', [F('nome', 'Nome', 'text', { req: 1 }), F('area', 'Área', 'select', { opts: AREAS_PROJETO }), F('resumo', 'Resumo (cartão e abertura da página)', 'textarea', { req: 1, wide: 1 }), F('img', 'Foto ou cartaz', 'file', { wide: 1, dim: DIM.projeto }), F('poster', 'A imagem é um cartaz (aparece ao lado do texto, sem cortar)', 'check', { wide: 1 })]],
   ['Informações da página', [...detalhes, F('custo', 'Custo')]],
   ['Texto da página', [FP()]],
   ['Grade de horários (opcional)', [F('grade', '', 'rep', { wide: 1, add: 'Adicionar oficina', fields: [F('unidade', 'Unidade'), F('oficina', 'Oficina'), F('horario', 'Dias e horários', 'text', { wide: 1 })] })]],
@@ -182,13 +195,13 @@ SCHEMAS.projeto = [
 SCHEMAS.evento = [['Evento, notícia ou material', [
   F('tipo', 'Tipo', 'select', { opts: TIPOS_ACONTECE }), F('data', 'Data', 'text', { hint: 'Como deve aparecer. Ex.: 20/08/2026' }),
   F('titulo', 'Título', 'text', { req: 1, wide: 1 }), F('texto', 'Texto', 'textarea', { req: 1, wide: 1 }),
-  F('img', 'Foto de capa', 'file', { wide: 1 }), F('pdf', 'Arquivo para baixar (PDF)', 'file', { wide: 1, hint: 'Opcional. Ex.: edição do Wise News.' }),
-  F('galeria', '', 'rep', { wide: 1, add: 'Adicionar foto à galeria', fields: [F('url', 'Foto', 'file')] }),
+  F('img', 'Foto de capa', 'file', { wide: 1, dim: DIM.evento }), F('pdf', 'Arquivo para baixar (PDF)', 'file', { wide: 1, hint: 'Opcional. Ex.: edição do Wise News.' }),
+  F('galeria', '', 'rep', { wide: 1, add: 'Adicionar foto à galeria', fields: [F('url', 'Foto', 'file', { dim: DIM.galeria })] }),
   F('ordem', 'Ordem de exibição', 'number', { hint: 'Menor número aparece primeiro (mais recente = 0).' }),
 ]]];
 SCHEMAS.parceiro = [['Parceiro', [
   F('nome', 'Nome', 'text', { req: 1 }), F('grupo', 'Grupo', 'select', { opts: GRUPOS_PARCEIROS }),
-  F('arquivo', 'Logo', 'file', { req: 1, wide: 1, hint: 'PNG ou JPG, de preferência com fundo transparente.' }),
+  F('arquivo', 'Logo', 'file', { req: 1, wide: 1, dim: DIM.logo }),
   F('destaque', 'Mostrar na página inicial', 'check', { wide: 1 }), F('ordem', 'Ordem de exibição', 'number'),
 ]]];
 SCHEMAS.faqitem = [['Pergunta', [F('pergunta', 'Pergunta', 'text', { req: 1, wide: 1 }), F('resposta', 'Resposta', 'textarea', { req: 1, wide: 1 }), F('onde', 'Onde aparece', 'select', { opts: FAQ_LOCAIS }), F('ordem', 'Ordem de exibição', 'number')]]];
@@ -199,7 +212,7 @@ SCHEMAS.marco = [['Marco da história', [F('ano', 'Ano', 'text', { req: 1 }), F(
 const tx = (k, label, type = 'text', o = {}) => F(k, label, type, Object.assign({ wide: type === 'textarea' || type === 'file' ? 1 : 0 }, o));
 SCHEMAS.site = [
   ['Faixa de aviso (topo do site)', [tx('faixa', 'Texto da faixa', 'textarea', { hint: 'Deixe vazio para esconder a faixa.' })]],
-  ['Página inicial · abertura', [tx('hero_selo', 'Selo acima do título'), tx('hero_titulo', 'Título', 'text', { wide: 1 }), tx('hero_texto', 'Texto', 'textarea'), tx('hero_btn1', 'Botão principal'), tx('hero_btn2', 'Botão secundário'), tx('hero_img', 'Foto de fundo', 'file'), tx('hero_alt', 'Descrição da foto (acessibilidade)', 'text', { wide: 1 })]],
+  ['Página inicial · abertura', [tx('hero_selo', 'Selo acima do título'), tx('hero_titulo', 'Título', 'text', { wide: 1 }), tx('hero_texto', 'Texto', 'textarea'), tx('hero_btn1', 'Botão principal'), tx('hero_btn2', 'Botão secundário'), tx('hero_img', 'Foto de fundo', 'file', { dim: DIM.hero }), tx('hero_alt', 'Descrição da foto (acessibilidade)', 'text', { wide: 1 })]],
   ['Página inicial · seções', [
     tx('home_fazemos_titulo', 'O que fazemos · título'), tx('home_fazemos_texto', 'O que fazemos · texto', 'textarea'),
     tx('home_transp_titulo', 'Transparência · título'), tx('home_transp_btn', 'Transparência · botão'), tx('home_transp_texto', 'Transparência · texto', 'textarea'),
@@ -208,7 +221,7 @@ SCHEMAS.site = [
     tx('home_doe_titulo', 'Quadro "Doe" · título'), tx('home_doe_btn', 'Quadro "Doe" · botão'), tx('home_doe_texto', 'Quadro "Doe" · texto', 'textarea'),
     tx('home_part_titulo', 'Quadro "Participe" · título'), tx('home_part_btn', 'Quadro "Participe" · botão'), tx('home_part_texto', 'Quadro "Participe" · texto', 'textarea'),
   ]],
-  ['Quem somos', [tx('qs_titulo', 'Título', 'text', { wide: 1 }), tx('qs_lead', 'Texto de abertura', 'textarea'), tx('qs_historia', 'Título da história'), tx('qs_img', 'Foto', 'file'), tx('qs_img_alt', 'Descrição da foto', 'text', { wide: 1 }),
+  ['Quem somos', [tx('qs_titulo', 'Título', 'text', { wide: 1 }), tx('qs_lead', 'Texto de abertura', 'textarea'), tx('qs_historia', 'Título da história'), tx('qs_img', 'Foto', 'file', { dim: DIM.quem }), tx('qs_img_alt', 'Descrição da foto', 'text', { wide: 1 }),
     tx('qs_dir_titulo', 'Diretoria · título'), tx('qs_dir_texto', 'Diretoria · texto', 'text', { wide: 1 }), tx('qs_ata', 'Ata da diretoria (PDF)', 'file'),
     tx('qs_uni_titulo', 'Unidades · título'), tx('qs_uni_texto', 'Unidades · texto', 'textarea'),
     tx('qs_premio_titulo', 'Prêmio · título'), tx('qs_premio_texto', 'Prêmio · texto', 'textarea')]],
@@ -217,7 +230,7 @@ SCHEMAS.site = [
   ['Parceiros', [tx('pc_titulo', 'Título'), tx('pc_lead', 'Texto de abertura', 'textarea', { hint: 'Use {n} para mostrar o número de parceiros.' }), tx('pc_apoiadores', 'Título do grupo "Apoiadores"'), tx('pc_cta_titulo', 'Quadro final · título'), tx('pc_cta_btn', 'Quadro final · botão'), tx('pc_cta_texto', 'Quadro final · texto', 'textarea')]],
   ['Participe', [tx('pt_titulo', 'Título'), tx('pt_lead', 'Texto de abertura', 'textarea'), tx('pt_doar_titulo', 'Quadro Doar · título'), tx('pt_doar_btn', 'Quadro Doar · botão'), tx('pt_doar_texto', 'Quadro Doar · texto', 'textarea'), tx('pt_emp_titulo', 'Quadro Empresas · título'), tx('pt_emp_btn', 'Quadro Empresas · botão'), tx('pt_emp_texto', 'Quadro Empresas · texto', 'textarea'), tx('pt_vol_titulo', 'Voluntário · título'), tx('pt_vol_texto', 'Voluntário · texto', 'textarea')]],
   ['Contato', [tx('ct_titulo', 'Título'), tx('ct_lead', 'Texto de abertura', 'textarea'), tx('ct_unidades', 'Título da lista de unidades')]],
-  ['Página de doação', [tx('dc_titulo', 'Título', 'text', { wide: 1 }), tx('dc_lead', 'Texto de abertura', 'textarea'), tx('dc_foto', 'Foto', 'file'), tx('dc_foto_alt', 'Descrição da foto', 'text', { wide: 1 }), tx('dc_onde_titulo', 'Título "para onde vai"'), tx('dc_onde', 'Lista "para onde vai a doação"', 'textarea', { hint: 'Um item por linha.' }), tx('dc_transp', 'Frase sobre transparência', 'textarea'), tx('dc_faq_titulo', 'Título das perguntas')]],
+  ['Página de doação', [tx('dc_titulo', 'Título', 'text', { wide: 1 }), tx('dc_lead', 'Texto de abertura', 'textarea'), tx('dc_foto', 'Foto', 'file', { dim: DIM.doe }), tx('dc_foto_alt', 'Descrição da foto', 'text', { wide: 1 }), tx('dc_onde_titulo', 'Título "para onde vai"'), tx('dc_onde', 'Lista "para onde vai a doação"', 'textarea', { hint: 'Um item por linha.' }), tx('dc_transp', 'Frase sobre transparência', 'textarea'), tx('dc_faq_titulo', 'Título das perguntas')]],
   ['Perguntas, termos e privacidade', [tx('fq_titulo', 'Título das perguntas frequentes'), tx('termos_titulo', 'Termos de uso · título'), tx('termos_texto', 'Termos de uso · texto', 'textarea', { hint: 'Separe os parágrafos com uma linha em branco.' }), tx('priv_titulo', 'Privacidade · título'), tx('priv_texto', 'Privacidade · texto', 'textarea', { hint: 'Separe os parágrafos com uma linha em branco.' })]],
   ['Rodapé', [tx('rodape_texto', 'Texto abaixo do logo', 'textarea')]],
   ['Botão do WhatsApp (canto da tela)', [tx('wa_numero', 'Número com DDD', 'text', { hint: 'Ex.: +55 14 3208-7400. Deixe vazio para esconder o botão.' }), tx('wa_rotulo', 'Texto do botão (computador)'), tx('wa_mensagem', 'Mensagem pronta ao abrir a conversa', 'textarea')]],
@@ -408,7 +421,7 @@ function ouvidoria() {
 }
 
 function arquivos() {
-  return `<h2>Arquivos enviados</h2><p class="sub">PDFs e imagens enviados pela área administrativa. Um arquivo só pode ser apagado quando nenhum item usa mais ele.</p>
+  return `<h2>Arquivos enviados</h2><p class="sub">PDFs e imagens enviados pela área administrativa. Fotos maiores que 2200 px são reduzidas automaticamente antes de subir. Um arquivo só pode ser apagado quando nenhum item usa mais ele.</p>
   <div class="adm-bar"><span id="usage" class="muted">Carregando…</span><label class="ab solid" style="cursor:pointer">Enviar arquivo<input type="file" id="upAny" hidden accept=".pdf,image/*"></label></div>
   <div id="assetList"></div>`;
 }
@@ -428,7 +441,7 @@ function fieldHTML(f, val, path) {
     case 'number': return wrap(`<input type="number" ${common} value="${esc(val ?? '')}">`);
     case 'money': return wrap(`<input type="text" inputmode="decimal" ${common} value="${esc(fmtMoneyInput(val))}">`);
     case 'check': return `<div class="wide"><label class="check" style="font-weight:600"><input type="checkbox" ${common} ${val ? 'checked' : ''}> ${f.label}</label>${hint}</div>`;
-    case 'file': return wrap(`<div class="file"><input type="text" ${common} value="${esc(val || '')}" placeholder="Envie um arquivo ou cole um link"><label class="ab" style="cursor:pointer">Enviar<input type="file" hidden accept=".pdf,image/*" data-up="${path}"></label>${val ? `<a class="ab" href="${esc(fileUrl(val))}" target="_blank" rel="noopener">Abrir</a>` : ''}</div><p class="st" data-st="${path}"></p>`);
+    case 'file': return wrap(`<div class="file"><input type="text" ${common} value="${esc(val || '')}" placeholder="Envie um arquivo ou cole um link"><label class="ab" style="cursor:pointer">Enviar<input type="file" hidden accept="${f.dim ? 'image/*' : '.pdf,image/*'}" data-up="${path}" ${f.dim ? `data-max="${f.dim.max}" data-min="${f.dim.min}"` : ''}></label>${val ? `<a class="ab" href="${esc(fileUrl(val))}" target="_blank" rel="noopener">Abrir</a>` : ''}</div><p class="st" data-st="${path}"></p>${val && f.dim && !/\.pdf$/i.test(val) ? `<img src="${esc(fileUrl(val))}" alt="Prévia" style="max-height:90px;max-width:100%;border-radius:8px;margin-top:6px;border:1px solid var(--line)">` : ''}${dimHTML(f.dim)}`);
     case 'rep': return `<div class="wide"><div class="rep" data-rep="${path}">${(val || []).map((row, i) => `<div class="row" style="grid-template-columns:${f.fields.length > 2 ? '1fr 1fr' : '1fr 1.4fr'}">${f.fields.map(sf => fieldHTML(Object.assign({}, sf, { wide: 0, hint: i ? '' : sf.hint }), row[sf.k], `${path}.${i}.${sf.k}`)).join('')}<button class="ab red x" type="button" data-del="${path}.${i}" style="grid-column:1/-1">Remover</button></div>`).join('') || '<p class="muted small" style="margin:0">Nenhum item.</p>'}</div><p style="margin:12px 0 0"><button class="ab" type="button" data-add="${path}">+ ${f.add}</button></p></div>`;
     default: return wrap(`<input type="text" ${common} value="${esc(val ?? '')}" ${f.list ? `list="${f.list}"` : ''}>`);
   }
@@ -471,7 +484,14 @@ function bindForm(kind, id, isNew) {
   form.querySelectorAll('[data-up]').forEach(inp => inp.onchange = async () => {
     const file = inp.files[0]; if (!file) return; const path = inp.dataset.up; const stEl = form.querySelector(`[data-st="${path}"]`);
     stEl.textContent = `Enviando ${file.name}…`;
-    try { const r = await uploadFile(file); form.querySelector(`[data-k="${path}"]`).value = r.url; stEl.textContent = `Enviado: ${file.name} (${Math.round(r.sizeBytes / 1024)} KB). Salve para publicar.`; S_.dirty = true; }
+    try {
+      const mx = Number(inp.dataset.max) || undefined, mn = Number(inp.dataset.min) || 0;
+      const r = await uploadFile(file, { maxW: mx }); form.querySelector(`[data-k="${path}"]`).value = r.url;
+      const dims = r.width ? `${r.width} × ${r.height} px, ` : '';
+      const aviso = mn && r.width && r.width < mn ? ` ATENÇÃO: a largura (${r.width} px) é menor que o mínimo recomendado (${mn} px); a imagem pode ficar embaçada.` : '';
+      stEl.textContent = `Enviado: ${file.name} (${dims}${Math.round(r.sizeBytes / 1024)} KB${r.reduzida ? `, reduzida de ${Math.round(r.antes / 1024)} KB para o site carregar rápido` : ''}). Salve para publicar.${aviso}`;
+      stEl.style.color = aviso ? 'var(--red-d)' : ''; S_.dirty = true;
+    }
     catch (e) { stEl.textContent = e.code === 'too_large' ? 'Arquivo maior que 20 MB. Comprima o PDF e tente de novo.' : e.code === 'unsupported_type' ? 'Formato não aceito. Envie PDF ou imagem.' : 'Não foi possível enviar agora. Tente de novo.'; }
   });
   form.onsubmit = async e => {
@@ -785,6 +805,6 @@ async function loadAssets() {
     $('#assetList').innerHTML = assets.length ? `<table class="at"><thead><tr><th>Enviado em</th><th>Usado em</th><th class="r">Tamanho</th><th></th></tr></thead><tbody>${assets.slice().reverse().map(a => { const u = used.get(a.url); return `<tr><td>${fmtDT(a.createdAt)}<small>${esc(a.contentType)}</small></td><td>${u ? esc(u) : '<span class="pill warn">Nenhum item</span>'}</td><td class="r">${Math.round(a.sizeBytes / 1024)} KB</td><td class="r"><a class="ab" href="${esc(a.url)}" target="_blank" rel="noopener">Abrir</a> ${u ? '' : `<button class="ab red" type="button" data-rm="${a.id}">Apagar</button>`}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">Nenhum arquivo enviado ainda. Os documentos atuais continuam hospedados no site antigo até serem reenviados.</p>';
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!(await confirmBox('Apagar arquivo?', 'Ele será removido para sempre. Nenhum item do site usa este arquivo.', 'Apagar', true))) return; try { await ASSETS.delete(b.dataset.rm); toast('Arquivo apagado.'); loadAssets(); } catch (e) { toast('Não foi possível apagar.', true); } });
   } catch (e) { $('#usage').textContent = 'Não foi possível listar os arquivos agora.'; }
-  const up = $('#upAny'); if (up) up.onchange = async () => { const f = up.files[0]; if (!f) return; $('#usage').textContent = 'Enviando…'; try { const r = await uploadFile(f); toast('Arquivo enviado. Use-o num documento colando o link ' + r.url); loadAssets(); } catch (e) { toast('Não foi possível enviar.', true); loadAssets(); } };
+  const up = $('#upAny'); if (up) up.onchange = async () => { const f = up.files[0]; if (!f) return; $('#usage').textContent = 'Enviando…'; try { const r = await uploadFile(f, { maxW: 2200 }); toast('Arquivo enviado. Use-o num documento colando o link ' + r.url); loadAssets(); } catch (e) { toast('Não foi possível enviar.', true); loadAssets(); } };
 }
 })();

@@ -187,12 +187,35 @@ async function saveConfig(data) {
 }
 
 // ---------- arquivos ----------
-async function uploadFile(file) {
+// Fotos muito grandes deixam o site lento: antes de enviar, reduzimos no próprio navegador (mantém o formato).
+async function prepararImagem(file, maxW) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (!/^(jpe?g|png|webp)$/.test(ext) || typeof createImageBitmap !== 'function') return { file };
+  try {
+    const bmp = await createImageBitmap(file);
+    const w0 = bmp.width, h0 = bmp.height;
+    const grande = maxW && w0 > maxW;
+    if (!grande && file.size <= 2.5 * 1048576) { if (bmp.close) bmp.close(); return { file, width: w0, height: h0 }; }
+    const k = grande ? maxW / w0 : 1;
+    const w = Math.round(w0 * k), h = Math.round(h0 * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    const blob = await new Promise(res => c.toBlob(res, mime, 0.86));
+    if (!blob || (k === 1 && blob.size >= file.size)) return { file, width: w0, height: h0 };
+    return { file: new File([blob], file.name, { type: mime }), width: w, height: h, reduzida: true, antes: file.size };
+  } catch (e) { return { file }; }
+}
+async function uploadFile(file, opts = {}) {
   if (!CAP.canEdit) throw { code: 'not_granted', message: 'Envio de arquivos indisponível' };
-  if (file.size > MAX_UPLOAD) throw { code: 'too_large' };
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   if (!UPLOAD_TYPES[ext]) throw { code: 'unsupported_type' };
-  return api('POST', '/api/arquivos', file, { raw: true, headers: { 'X-Filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+  if (file.size > 80 * 1048576) throw { code: 'too_large' };
+  const prep = ext === 'pdf' ? { file } : await prepararImagem(file, opts.maxW);
+  if (prep.file.size > MAX_UPLOAD) throw { code: 'too_large' };
+  const r = await api('POST', '/api/arquivos', prep.file, { raw: true, headers: { 'X-Filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+  return Object.assign(r, { width: prep.width, height: prep.height, reduzida: !!prep.reduzida, antes: prep.antes });
 }
 const ASSETS = {
   async list() { return api('GET', '/api/arquivos'); },
