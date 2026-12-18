@@ -369,7 +369,7 @@ details.faq p{margin:0 0 18px;color:var(--ink-2);max-width:68ch}
 </head>
 <body>
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
-<div class="proto" id="proto"><div class="wrap"><span>Protótipo de redesign<span class="long">. Textos e documentos vêm do site atual (08/11/2026); valores marcados “em revisão” precisam de confirmação da Wise</span>.</span><button type="button" onclick="this.closest('.proto').remove()">Fechar</button></div></div>
+<div class="proto" id="proto"><div class="wrap"><span id="faixaTx"></span><button type="button" onclick="this.closest('.proto').remove()">Fechar</button></div></div>
 <header class="site">
   <div class="wrap">
     <a class="brand" href="#inicio" aria-label="Wise Madness, página inicial"><img src="img/logo.png" alt="Wise Madness" width="132" height="42"></a>
@@ -390,15 +390,15 @@ details.faq p{margin:0 0 18px;color:var(--ink-2);max-width:68ch}
     <div class="cols">
       <div>
         <span class="badge"><img src="img/logo.png" alt="Wise Madness"></span>
-        <p>Arte, cultura, esporte e acolhimento para crianças e adolescentes de Bauru desde 2006.</p>
-        <p class="small">Associação Wise Madness · CNPJ 13.890.668/0001-01<br>Rua Treze de Maio, 15-26, sala A, 2º andar · Bauru, SP</p>
+        <p id="rdTexto"></p>
+        <p class="small" id="rdEnd"></p>
       </div>
       <div><h4>A Wise</h4><ul>
         <li><a href="#quem-somos">Quem somos</a></li><li><a href="#o-que-fazemos">O que fazemos</a></li><li><a href="#acontece">Acontece</a></li><li><a href="#parceiros">Parceiros</a></li><li><a href="#perguntas">Perguntas frequentes</a></li></ul></div>
       <div><h4>Transparência</h4><ul>
         <li><a href="#transparencia-parcerias">Parcerias com o poder público</a></li><li><a href="#transparencia-financas">Balanços e auditoria</a></li><li><a href="#transparencia-documentos">Documentos e certidões</a></li><li><a href="#ouvidoria">Ouvidoria</a></li></ul></div>
       <div><h4>Contato</h4><ul>
-        <li>(14) 3208-7400</li><li>adm@wisemadness.com.br</li><li>Segunda a sexta, 7h30 às 16h30</li><li><a href="#contato">Todas as unidades</a></li></ul>
+        <li id="rdTel"></li><li id="rdMail"></li><li id="rdHor"></li><li><a href="#contato">Todas as unidades</a></li></ul>
         <div class="redes" id="redes"></div></div>
     </div>
     <div class="faixa">
@@ -429,6 +429,10 @@ const dt = iso => iso.split('-').reverse().join('/');
 const vigente = p => p.fim >= TODAY && p.ini <= TODAY;
 const liberado = p => p.repasses.reduce((s, r) => s + (Number(r.valor) || 0), 0);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const t = k => esc(TX[k] ?? '');                                   // texto editável, já seguro para HTML
+const tN = k => esc(TX[k] ?? '').replace('{n}', LOGOS.length);        // com {n} = número de parceiros
+const paras = s => String(s ?? '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
+const logoSrc = a => /^((https?:)?\/|img\/)/.test(a) ? a : 'img/logos/' + a;
 const pdf = (f, label = 'Abrir PDF') => f ? `<a class="pdf" href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${label}</a>` : '<span class="pill warn">Sem arquivo</span>';
 
 const ICONES_REDES = {
@@ -438,8 +442,14 @@ const ICONES_REDES = {
   youtube: '<path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><polygon points="10 15 15 12 10 9"/>',
 };
 const ORDEM_REDES = ['Facebook', 'Instagram', 'LinkedIn', 'YouTube'];
-$('#redes').innerHTML = [...ORG.redes].sort((a, b) => ORDEM_REDES.indexOf(a[0]) - ORDEM_REDES.indexOf(b[0]))
-  .map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener" aria-label="${n}" title="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES_REDES[n.toLowerCase()] || ''}</svg></a>`).join('');
+function aplicarGlobais() {
+  const faixa = $('#proto'); if (faixa) { faixa.hidden = !TX.faixa; $('#faixaTx').textContent = TX.faixa || ''; }
+  $('#rdTexto').textContent = TX.rodape_texto || '';
+  $('#rdEnd').innerHTML = `${esc(ORG.nome)} · CNPJ ${esc(ORG.cnpj)}<br>${esc(ORG.sede)}`;
+  $('#rdTel').textContent = ORG.tel; $('#rdMail').textContent = ORG.email; $('#rdHor').textContent = ORG.horario;
+  $('#redes').innerHTML = [...ORG.redes].sort((a, b) => ORDEM_REDES.indexOf(a[0]) - ORDEM_REDES.indexOf(b[0]))
+    .map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="${esc(n)}" title="${esc(n)}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES_REDES[n.toLowerCase()] || ''}</svg></a>`).join('');
+}
 
 function modal(t, x) { $('#mTitle').textContent = t; $('#mText').textContent = x; $('#modal').classList.add('show'); $('#mClose').focus(); }
 $('#mClose').onclick = () => $('#modal').classList.remove('show');
@@ -448,9 +458,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').
 $('#menuBtn').onclick = () => { const o = document.body.classList.toggle('nav-open'); $('#menuBtn').setAttribute('aria-expanded', o); $('#menuBtn').textContent = o ? 'Fechar' : 'Menu'; };
 
 const phead = (crumb, title, lead, cls = '') => `<div class="phead ${cls}"><div class="wrap">${crumb ? `<div class="crumb">${crumb}</div>` : ''}<h1>${title}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</div></div>`;
-const projCard = p => `<a class="card" href="#${p.slug}" data-area="${p.area}"><div class="ph"><img src="${p.img}" alt="" loading="lazy"></div><span class="area">${p.area}</span><h3>${p.nome}</h3><p>${p.resumo}</p></a>`;
-const logoTile = n => { const l = LOGOS.find(x => x[0] === n); return l ? `<div class="logo" title="${esc(l[0])}"><img src="img/logos/${l[1]}" alt="${esc(l[0])}" loading="lazy"></div>` : ''; };
-const accCard = a => `<a class="card" href="#${a.slug}" data-tipo="${a.tipo}"><div class="ph">${a.img ? `<img src="${a.img}" alt="" loading="lazy">` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;background:var(--ink);color:#fff;font-family:var(--display);font-size:1.6rem;padding:24px;text-align:center">${a.titulo}</div>`}</div><span class="area">${a.tipo} · ${a.data}</span><h3>${a.titulo}</h3></a>`;
+const projCard = p => `<a class="card" href="#${esc(p.slug)}" data-area="${esc(p.area)}"><div class="ph">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : ''}</div><span class="area">${esc(p.area)}</span><h3>${esc(p.nome)}</h3><p>${esc(p.resumo)}</p></a>`;
+const svcCard = (sv, home) => `<a class="svc ${sv.img ? '' : 'plain'}" href="#${esc(sv.slug)}">${sv.img ? `<img src="${esc(sv.img)}" alt="">` : ''}<div class="in"><span class="tag">${esc(home ? sv.tagHome : sv.tagLista)}</span><h3 style="font-size:1.9rem">${esc(home ? (sv.tituloHome || sv.titulo) : sv.titulo)}</h3><p>${esc(home ? (sv.resumoHome || sv.resumo) : sv.resumo)}</p></div></a>`;
+const logoTile = n => { const l = LOGOS.find(x => x[0] === n); return l ? `<div class="logo" title="${esc(l[0])}"><img src="${esc(logoSrc(l[1]))}" alt="${esc(l[0])}" loading="lazy"></div>` : ''; };
+const accCard = a => `<a class="card" href="#${esc(a.slug)}" data-tipo="${esc(a.tipo)}"><div class="ph">${a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy">` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;background:var(--ink);color:#fff;font-family:var(--display);font-size:1.6rem;padding:24px;text-align:center">${esc(a.titulo)}</div>`}</div><span class="area">${esc(a.tipo)} · ${esc(a.data)}</span><h3>${esc(a.titulo)}</h3></a>`;
 
 function bindChips(container, attr) {
   container.querySelectorAll('.chip').forEach(c => c.onclick = () => {
@@ -465,27 +476,24 @@ const P = {};
 
 P.inicio = () => `
 <section class="hero">
-  <img src="img/hero.jpg" alt="Dezenas de crianças e adolescentes da Wise Madness reunidos numa quadra, com camisetas vermelhas e laranja">
+  <img src="${esc(TX.hero_img)}" alt="${t('hero_alt')}">
   <div class="wrap">
-    <span class="since">Desde 2006 em Bauru</span>
-    <h1>Juntos, transformamos vidas e construímos um futuro melhor</h1>
-    <p class="lead">Arte, cultura, esporte e acolhimento para crianças e adolescentes em situação de vulnerabilidade.</p>
-    <div class="ctas"><a class="btn btn-red" href="#doe">Doe agora</a><a class="btn btn-ghost" href="#quem-somos">Conheça a Wise</a></div>
+    <span class="since">${t('hero_selo')}</span>
+    <h1>${t('hero_titulo')}</h1>
+    <p class="lead">${t('hero_texto')}</p>
+    <div class="ctas"><a class="btn btn-red" href="#doe">${t('hero_btn1')}</a><a class="btn btn-ghost" href="#quem-somos">${t('hero_btn2')}</a></div>
   </div>
 </section>
 <section class="impact" aria-label="Nosso impacto">
-  <div class="wrap">${STATS.map(s => `<div class="patch"><b>${s.n}</b><span>${s.t}</span></div>`).join('')}</div>
+  <div class="wrap">${STATS.map(s => `<div class="patch"><b>${esc(s.n)}</b><span>${esc(s.t)}</span></div>`).join('')}</div>
 </section>
 
 <section class="block">
   <div class="wrap">
-    <div class="sec-head"><div><h2>O que fazemos</h2><p>Dois serviços socioassistenciais em parceria com a Prefeitura de Bauru e sete projetos de arte, esporte e qualificação.</p></div><a class="link" href="#o-que-fazemos">Ver tudo</a></div>
-    <div class="services">
-      <a class="svc" href="#servico-scfv"><img src="img/sobre.jpg" alt=""><div class="in"><span class="tag">565 por dia</span><h3 style="font-size:1.9rem">Serviço de Convivência</h3><p>Crianças e adolescentes de 6 a 15 anos, no contraturno escolar, em três unidades.</p></div></a>
-      <a class="svc plain" href="#servico-acolhimento"><div class="in"><span class="tag">40 acolhidos</span><h3 style="font-size:1.9rem">Acolhimento institucional</h3><p>Duas casas que cuidam de crianças e adolescentes afastados temporariamente da família. Para protegê-los, não mostramos fotos nem endereços.</p></div></a>
-    </div>
+    <div class="sec-head"><div><h2>${t('home_fazemos_titulo')}</h2><p>${t('home_fazemos_texto')}</p></div><a class="link" href="#o-que-fazemos">Ver tudo</a></div>
+    <div class="services">${SERVICOS.map(sv => svcCard(sv, true)).join('')}</div>
     <div style="height:56px"></div>
-    <div class="chips" id="homeChips" role="group" aria-label="Filtrar projetos">${['Todos', 'Arte e cultura', 'Esporte', 'Qualificação'].map((c, i) => `<button class="chip" type="button" data-f="${c}" aria-pressed="${i === 0}">${c}</button>`).join('')}</div>
+    <div class="chips" id="homeChips" role="group" aria-label="Filtrar projetos">${['Todos', ...AREAS_PROJETO].map((c, i) => `<button class="chip" type="button" data-f="${c}" aria-pressed="${i === 0}">${c}</button>`).join('')}</div>
     <div class="grid3">${PROJETOS.map(projCard).join('')}</div>
   </div>
 </section>
@@ -493,9 +501,9 @@ P.inicio = () => `
 <section class="block dark">
   <div class="wrap trust">
     <div>
-      <h2>Transparência que dá para conferir</h2>
-      <p class="lead" style="margin-top:18px">Cada parceria com o poder público tem termo, conta bancária e repasses publicados. Os balanços estão disponíveis desde 2016, e o de 2025 passou por auditoria independente.</p>
-      <p style="margin-top:28px"><a class="btn btn-red" href="#transparencia">Abrir o portal de transparência</a></p>
+      <h2>${t('home_transp_titulo')}</h2>
+      <p class="lead" style="margin-top:18px">${t('home_transp_texto')}</p>
+      <p style="margin-top:28px"><a class="btn btn-red" href="#transparencia">${t('home_transp_btn')}</a></p>
     </div>
     <ul class="facts">
       <li><b>${L.parcerias.length}</b><span>parcerias com prefeitura, estado e União publicadas com os documentos</span></li>
@@ -508,62 +516,59 @@ P.inicio = () => `
 
 <section class="block">
   <div class="wrap">
-    <div class="sec-head"><div><h2>Acontece na Wise</h2><p>Prêmios, campeonatos e as novidades das unidades.</p></div><a class="link" href="#acontece">Ver tudo</a></div>
+    <div class="sec-head"><div><h2>${t('home_acontece_titulo')}</h2><p>${t('home_acontece_texto')}</p></div><a class="link" href="#acontece">Ver tudo</a></div>
     <div class="grid3">${ACONTECE.slice(0, 3).map(accCard).join('')}</div>
   </div>
 </section>
 
 <section class="block tight" style="background:var(--soft)">
   <div class="wrap">
-    <div class="sec-head"><div><h2>Quem caminha com a gente</h2><p>Poder público, conselhos e empresas que financiam e apoiam o trabalho.</p></div><a class="link" href="#parceiros">Todos os ${LOGOS.length} parceiros</a></div>
-    <div class="logos">${['Prefeitura de Bauru', 'CMDCA Bauru', 'Condeca', 'BTG Pactual', 'Lwart', 'Mezzani', 'Paschoalotto', 'Toyota Mori Motors', 'Hyundai', 'Mesa Brasil Sesc', 'Witzler Energia', 'Confiança Supermercados'].map(logoTile).join('')}</div>
+    <div class="sec-head"><div><h2>${t('home_parc_titulo')}</h2><p>${t('home_parc_texto')}</p></div><a class="link" href="#parceiros">Todos os ${LOGOS.length} parceiros</a></div>
+    <div class="logos">${HOME_LOGOS.map(logoTile).join('')}</div>
   </div>
 </section>
 
 <section class="block">
   <div class="wrap split">
-    <div class="panel red"><h2>Doe para manter os projetos vivos</h2><p>Doação única ou mensal, por cartão ou PIX. Sua contribuição mantém oficinas, alimentação e o cuidado diário nas unidades.</p><a class="btn" style="background:#fff;color:var(--red-d)" href="#doe">Quero doar</a></div>
-    <div class="panel"><h2>Doe seu tempo ou o apoio da sua empresa</h2><p>Voluntariado em oficinas, eventos e comunicação, patrocínio, projetos incentivados e voluntariado corporativo.</p><a class="btn btn-dark" href="#participe">Ver como participar</a></div>
+    <div class="panel red"><h2>${t('home_doe_titulo')}</h2><p>${t('home_doe_texto')}</p><a class="btn" style="background:#fff;color:var(--red-d)" href="#doe">${t('home_doe_btn')}</a></div>
+    <div class="panel"><h2>${t('home_part_titulo')}</h2><p>${t('home_part_texto')}</p><a class="btn btn-dark" href="#participe">${t('home_part_btn')}</a></div>
   </div>
 </section>`;
 P.inicio.after = () => bindChips($('#homeChips'), 'area');
 
 P['quem-somos'] = () => `
-${phead('', 'Uma associação que nasceu na rua, no palco e na quadra', 'Somos a Wise, associação sociocultural de Bauru que transforma vidas por meio da arte, da cultura, do esporte e de ações sociais.')}
+${phead('', t('qs_titulo'), t('qs_lead'))}
 <section class="block"><div class="wrap cols2">
   <div>
-    <h2 style="margin-bottom:28px">Nossa história</h2>
-    <ol class="tl">${TIMELINE.map(([y, t]) => `<li><b>${y}</b>${t}</li>`).join('')}</ol>
+    <h2 style="margin-bottom:28px">${t('qs_historia')}</h2>
+    <ol class="tl">${TIMELINE.map(([y, tx]) => `<li><b>${esc(y)}</b>${esc(tx)}</li>`).join('')}</ol>
   </div>
   <div>
-    <img src="img/sobre.jpg" alt="Meninas e meninos da Wise dançando em apresentação, com camisetas vermelhas" style="border-radius:var(--r);margin-bottom:32px">
-    <h3 style="margin-bottom:8px">Missão</h3><p>${ORG.missao}</p>
-    <h3 style="margin:24px 0 8px">Visão</h3><p>${ORG.visao}</p>
-    <h3 style="margin:24px 0 12px">Valores</h3><ul class="values">${ORG.valores.map(v => `<li>${v}</li>`).join('')}</ul>
+    <img src="${esc(TX.qs_img)}" alt="${t('qs_img_alt')}" style="border-radius:var(--r);margin-bottom:32px">
+    <h3 style="margin-bottom:8px">Missão</h3><p>${esc(ORG.missao)}</p>
+    <h3 style="margin:24px 0 8px">Visão</h3><p>${esc(ORG.visao)}</p>
+    <h3 style="margin:24px 0 12px">Valores</h3><ul class="values">${ORG.valores.map(v => `<li>${esc(v)}</li>`).join('')}</ul>
   </div>
 </div></section>
 <section class="block tight" style="background:var(--soft)"><div class="wrap">
-  <div class="sec-head"><div><h2>Diretoria</h2><p>Eleita em assembleia, conforme a ata de 4 de maio de 2026.</p></div>${pdf('1792183786799_13_-_Ata_12_Altera_o_04_de_maio_de_2026.pdf', 'Ler a ata')}</div>
+  <div class="sec-head"><div><h2>${t('qs_dir_titulo')}</h2><p>${t('qs_dir_texto')}</p></div>${TX.qs_ata ? pdf(TX.qs_ata, 'Ler a ata') : ''}</div>
   <div class="units">${L.dirigentes.map(d => `<div class="unit" style="background:#fff"><h3>${esc(d.nome)}</h3><p>${esc(d.cargo || 'Cargo conforme a ata de posse')}</p></div>`).join('')}</div>
 </div></section>
 <section class="block"><div class="wrap">
-  <div class="sec-head"><div><h2>Sete unidades em Bauru</h2><p>Quatro unidades do Serviço de Convivência, duas casas de acolhimento e a sede administrativa.</p></div><a class="link" href="#contato">Telefones e endereços</a></div>
+  <div class="sec-head"><div><h2>${t('qs_uni_titulo')}</h2><p>${t('qs_uni_texto')}</p></div><a class="link" href="#contato">Telefones e endereços</a></div>
   <div class="units">${L.unidades.map(u => `<div class="unit"><span class="rn">${esc(u.codigo)}</span><h3>${esc(u.nome)}</h3><p>${esc(u.tipo)}</p></div>`).join('')}</div>
 </div></section>
 <section class="block dark"><div class="wrap">
-  <div class="sec-head"><div><h2>Prêmio Responsabilidade Social</h2><p>Todo ano, a Wise reconhece as empresas e pessoas que sustentam o trabalho. A 4ª edição foi em 20 de agosto de 2026, no Alameda Hall.</p></div><a class="btn btn-red" href="#acontece">Ver eventos</a></div>
+  <div class="sec-head"><div><h2>${t('qs_premio_titulo')}</h2><p>${t('qs_premio_texto')}</p></div><a class="btn btn-red" href="#acontece">Ver eventos</a></div>
 </div></section>`;
 
 P['o-que-fazemos'] = () => `
-${phead('', 'O que fazemos', 'Dois serviços socioassistenciais contínuos e sete projetos de arte, esporte e qualificação, todos gratuitos.')}
+${phead('', t('of_titulo'), t('of_lead'))}
 <section class="block"><div class="wrap">
-  <h2 style="margin-bottom:28px">Serviços socioassistenciais</h2>
-  <div class="services">
-    <a class="svc" href="#servico-scfv"><img src="img/sobre.jpg" alt=""><div class="in"><span class="tag">6 a 15 anos</span><h3 style="font-size:1.9rem">${SERVICOS[0].titulo}</h3><p>${SERVICOS[0].resumo}</p></div></a>
-    <a class="svc plain" href="#servico-acolhimento"><div class="in"><span class="tag">0 a 17 anos</span><h3 style="font-size:1.9rem">${SERVICOS[1].titulo}</h3><p>${SERVICOS[1].resumo}</p></div></a>
-  </div>
-  <h2 style="margin:80px 0 24px">Projetos</h2>
-  <div class="chips" id="ofChips" role="group" aria-label="Filtrar projetos">${['Todos', 'Arte e cultura', 'Esporte', 'Qualificação'].map((c, i) => `<button class="chip" type="button" data-f="${c}" aria-pressed="${i === 0}">${c}</button>`).join('')}</div>
+  <h2 style="margin-bottom:28px">${t('of_servicos')}</h2>
+  <div class="services">${SERVICOS.map(sv => svcCard(sv, false)).join('')}</div>
+  <h2 style="margin:80px 0 24px">${t('of_projetos')}</h2>
+  <div class="chips" id="ofChips" role="group" aria-label="Filtrar projetos">${['Todos', ...AREAS_PROJETO].map((c, i) => `<button class="chip" type="button" data-f="${c}" aria-pressed="${i === 0}">${c}</button>`).join('')}</div>
   <div class="grid3">${PROJETOS.map(projCard).join('')}</div>
 </div></section>`;
 P['o-que-fazemos'].after = () => bindChips($('#ofChips'), 'area');
@@ -571,16 +576,16 @@ P['o-que-fazemos'].after = () => bindChips($('#ofChips'), 'area');
 function itemPage(it, isSvc) {
   const parc = (it.parcerias || []).map(id => L.parcerias.find(p => p.id === id)).filter(Boolean);
   const facts = isSvc ? [['Para quem', it.publico], ['Onde', it.onde], ['Quando', it.quando], ['Custo', 'Gratuito']] : [['Para quem', it.publico], ['Onde', it.onde], ['Quando', it.quando], ['Custo', it.custo]];
-  const grade = it.grade ? Object.entries(it.grade).map(([u, rows]) => `<h3 style="margin:32px 0 10px">${u}</h3><div class="tscroll"><table class="t"><thead><tr><th>Oficina</th><th>Dias e horários</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td></tr>`).join('')}</tbody></table></div>`).join('') : '';
-  return `${phead(`<a href="#o-que-fazemos">O que fazemos</a> / ${isSvc ? 'Serviços' : it.area}`, isSvc ? it.titulo : it.nome, it.resumo)}
-  ${it.img && !it.poster ? `<img class="cover" src="${it.img}" alt="">` : ''}
+  const grade = it.grade ? Object.entries(it.grade).map(([u, rows]) => `<h3 style="margin:32px 0 10px">${esc(u)}</h3><div class="tscroll"><table class="t"><thead><tr><th>Oficina</th><th>Dias e horários</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table></div>`).join('') : '';
+  return `${phead(`<a href="#o-que-fazemos">O que fazemos</a> / ${isSvc ? 'Serviços' : esc(it.area)}`, esc(isSvc ? it.titulo : it.nome), esc(it.resumo))}
+  ${it.img && !it.poster ? `<img class="cover" src="${esc(it.img)}" alt="">` : ''}
   <section class="block" style="padding-top:${it.img && !it.poster ? 0 : 48}px"><div class="wrap">
-    <dl class="factsrow ${it.img && !it.poster ? '' : 'flat'}">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <dl class="factsrow ${it.img && !it.poster ? '' : 'flat'}">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v ?? '')}</dd></div>`).join('')}</dl>
     <div class="cols2">
-      <div class="prose">${it.texto.map(t => `<p>${t}</p>`).join('')}${grade}</div>
+      <div class="prose">${(it.texto || []).map(x => `<p>${esc(x)}</p>`).join('')}${grade}</div>
       <aside class="aside">
-        ${it.poster ? `<img src="${it.img}" alt="Cartaz de divulgação do ${it.nome}" style="border-radius:12px;margin-bottom:28px">` : ''}
-        ${it.contatos.length ? `<h3>Informações</h3><ul>${it.contatos.map(([n, t]) => `<li><b>${t}</b><br><span class="muted">${n}</span></li>`).join('')}</ul>` : ''}
+        ${it.poster ? `<img src="${esc(it.img)}" alt="Cartaz de divulgação do ${esc(it.nome)}" style="border-radius:12px;margin-bottom:28px">` : ''}
+        ${(it.contatos || []).length ? `<h3>Informações</h3><ul>${it.contatos.map(([n, tl]) => `<li><b>${esc(tl)}</b><br><span class="muted">${esc(n)}</span></li>`).join('')}</ul>` : ''}
         ${parc.length ? `<h3>Parcerias que financiam</h3><ul>${parc.map(p => `<li><a href="#parceria-${p.id}">${p.num.split(' · ')[0]}</a><br><span class="muted small">${p.orgao}</span></li>`).join('')}</ul>` : ''}
         <a class="btn btn-red" href="#doe">Apoiar este trabalho</a>
       </aside>
@@ -589,20 +594,20 @@ function itemPage(it, isSvc) {
 }
 
 P.acontece = () => `
-${phead('', 'Acontece na Wise', 'Eventos, notícias, o informativo Wise News e materiais para baixar.')}
+${phead('', t('ac_titulo'), t('ac_lead'))}
 <section class="block"><div class="wrap">
-  <div class="chips" id="acChips" role="group" aria-label="Filtrar">${['Todos', 'Evento', 'Notícia', 'Wise News', 'Material'].map((c, i) => `<button class="chip" type="button" data-f="${c}" aria-pressed="${i === 0}">${c === 'Todos' ? 'Todos' : c === 'Evento' ? 'Eventos' : c === 'Notícia' ? 'Notícias' : c === 'Material' ? 'Materiais' : c}</button>`).join('')}</div>
+  <div class="chips" id="acChips" role="group" aria-label="Filtrar">${['Todos', ...TIPOS_ACONTECE].map((c, i) => `<button class="chip" type="button" data-f="${c}" aria-pressed="${i === 0}">${c === 'Todos' ? 'Todos' : c === 'Evento' ? 'Eventos' : c === 'Notícia' ? 'Notícias' : c === 'Material' ? 'Materiais' : c}</button>`).join('')}</div>
   <div class="grid3">${ACONTECE.map(accCard).join('')}</div>
-  <p class="muted" style="margin-top:48px">Vídeos das apresentações estão no <a href="https://www.youtube.com/@WMsabialoucura" target="_blank" rel="noopener">canal da Wise no YouTube</a>.</p>
+  <p class="muted" style="margin-top:48px">${t('ac_video_texto')} <a href="${esc(TX.ac_video_url)}" target="_blank" rel="noopener">${t('ac_video_link')}</a>.</p>
 </div></section>`;
 P.acontece.after = () => bindChips($('#acChips'), 'tipo');
 
 function accPage(a) {
-  return `${phead(`<a href="#acontece">Acontece</a> / ${a.tipo}`, a.titulo, a.data)}
+  return `${phead(`<a href="#acontece">Acontece</a> / ${esc(a.tipo)}`, esc(a.titulo), esc(a.data))}
   <section class="block"><div class="wrap cols2">
-    <div class="prose"><p style="font-size:1.15rem">${a.texto}</p>${a.pdf ? `<p>${pdf(a.pdf, 'Baixar PDF')}</p>` : ''}
-    ${a.galeria ? `<h2 class="h">Galeria</h2><div class="gallery">${a.galeria.map(g => `<img src="${g}" alt="" loading="lazy">`).join('')}</div>` : ''}</div>
-    <div>${a.img && !a.galeria ? `<img src="${a.img}" alt="" style="border-radius:var(--r)">` : ''}</div>
+    <div class="prose"><p style="font-size:1.15rem">${esc(a.texto)}</p>${a.pdf ? `<p>${pdf(a.pdf, 'Baixar PDF')}</p>` : ''}
+    ${a.galeria && a.galeria.length ? `<h2 class="h">Galeria</h2><div class="gallery">${a.galeria.filter(Boolean).map(g => `<img src="${esc(g)}" alt="" loading="lazy">`).join('')}</div>` : ''}</div>
+    <div>${a.img && !(a.galeria && a.galeria.length) ? `<img src="${esc(a.img)}" alt="" style="border-radius:var(--r)">` : ''}</div>
   </div></section>`;
 }
 
@@ -610,9 +615,9 @@ P.parceiros = () => {
   const used = new Set(Object.values(LOGO_GROUPS).flat());
   const rest = LOGOS.map(l => l[0]).filter(n => !used.has(n));
   const grp = (t, list) => `<h2 class="h" style="margin-top:56px">${t}</h2><div class="logos">${list.map(logoTile).join('')}</div>`;
-  return `${phead('<a href="#quem-somos">Quem somos</a>', 'Parceiros', `${LOGOS.length} organizações financiam, patrocinam e apoiam o trabalho da Wise.`)}
-  <section class="block" style="padding-top:16px"><div class="wrap">${Object.entries(LOGO_GROUPS).map(([t, l]) => grp(t, l)).join('')}${grp('Apoiadores', rest)}
-  <div class="panel" style="margin-top:64px"><h2>Sua empresa pode apoiar</h2><p>Doações, patrocínio de projetos incentivados (como as Oficinas Culturais pela Lei Rouanet), ações sociais e voluntariado corporativo.</p><a class="btn btn-dark" href="#contato">Falar com a equipe</a></div>
+  return `${phead('<a href="#quem-somos">Quem somos</a>', t('pc_titulo'), tN('pc_lead'))}
+  <section class="block" style="padding-top:16px"><div class="wrap">${Object.entries(LOGO_GROUPS).map(([g, l]) => grp(esc(g), l)).join('')}${rest.length ? grp(esc(TX.pc_apoiadores), rest) : ''}
+  <div class="panel" style="margin-top:64px"><h2>${t('pc_cta_titulo')}</h2><p>${t('pc_cta_texto')}</p><a class="btn btn-dark" href="#contato">${t('pc_cta_btn')}</a></div>
   </div></section>`;
 };
 
@@ -812,15 +817,15 @@ P.ouvidoria.after = () => {
 };
 
 P.participe = () => `
-${phead('', 'Participe', 'Você pode doar, ser voluntário ou trazer sua empresa para perto da Wise.')}
+${phead('', t('pt_titulo'), t('pt_lead'))}
 <section class="block"><div class="wrap split">
-  <div class="panel red"><h2>Doar</h2><p>Doação única ou mensal, por cartão ou PIX.</p><a class="btn" style="background:#fff;color:var(--red-d)" href="#doe">Fazer uma doação</a></div>
-  <div class="panel"><h2>Para empresas</h2><p>Patrocínio de projetos incentivados (Lei Rouanet), doações, ações sociais e voluntariado corporativo. Dezenas de empresas de Bauru e região já apoiam.</p><a class="btn btn-dark" href="#parceiros">Ver parceiros</a></div>
+  <div class="panel red"><h2>${t('pt_doar_titulo')}</h2><p>${t('pt_doar_texto')}</p><a class="btn" style="background:#fff;color:var(--red-d)" href="#doe">${t('pt_doar_btn')}</a></div>
+  <div class="panel"><h2>${t('pt_emp_titulo')}</h2><p>${t('pt_emp_texto')}</p><a class="btn btn-dark" href="#parceiros">${t('pt_emp_btn')}</a></div>
 </div></section>
 <section class="block" style="padding-top:0"><div class="wrap cols2">
   <div id="vWrap">
-    <h2 style="margin-bottom:12px">Seja voluntário</h2>
-    <p class="muted" style="margin-bottom:28px">Conte como quer ajudar. A equipe responde por e-mail com as oportunidades abertas nas unidades.</p>
+    <h2 style="margin-bottom:12px">${t('pt_vol_titulo')}</h2>
+    <p class="muted" style="margin-bottom:28px">${t('pt_vol_texto')}</p>
     <form class="form" id="vForm" novalidate>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div><label for="vNome">Nome</label><input type="text" id="vNome" required autocomplete="name"></div><div><label for="vEmail">E-mail</label><input type="email" id="vEmail" required autocomplete="email"></div></div>
       <div><label>Como você quer ajudar?</label><div class="chips" style="margin:0" id="vArea">${['Oficinas e eventos', 'Comunicação e fotos', 'Apoio administrativo', 'Outra forma'].map(t => `<button class="chip" type="button" data-f="${t}" aria-pressed="false">${t}</button>`).join('')}</div></div>
@@ -830,7 +835,7 @@ ${phead('', 'Participe', 'Você pode doar, ser voluntário ou trazer sua empresa
       <div><button class="btn btn-red" type="submit">Quero ser voluntário</button></div>
     </form>
   </div>
-  <aside class="aside"><h3>Contato direto</h3><ul><li><b>(14) 3208-7400</b><br><span class="muted">Administrativo</span></li><li><b>adm@wisemadness.com.br</b></li><li><span class="muted">Segunda a sexta, 7h30 às 16h30</span></li></ul><a class="link" href="#contato">Falar com uma unidade</a></aside>
+  <aside class="aside"><h3>Contato direto</h3><ul><li><b>${esc(ORG.tel)}</b><br><span class="muted">Administrativo</span></li><li><b>${esc(ORG.email)}</b></li><li><span class="muted">${esc(ORG.horario)}</span></li></ul><a class="link" href="#contato">Falar com uma unidade</a></aside>
 </div></section>`;
 P.participe.after = () => {
   document.querySelectorAll('#vArea .chip').forEach(c => c.onclick = () => c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'));
@@ -853,10 +858,10 @@ const giveLabel = () => giveVal() ? `Doar R$ ${giveVal()}${give.fr === 'mensal' 
 P.doe = () => `
 <div class="phead red"><div class="wrap give">
   <div>
-    <h1>Doe para transformar a vida de crianças e jovens em Bauru</h1>
-    <p class="lead">Sua contribuição mantém oficinas, alimentação, materiais e o cuidado diário nas sete unidades da Wise.</p>
+    <h1>${t('dc_titulo')}</h1>
+    <p class="lead">${t('dc_lead')}</p>
     <figure class="gphoto" style="margin:32px 0 0">
-      <img src="img/sobre.jpg" alt="Crianças e adolescentes da Wise Madness dançando em apresentação, com camisetas vermelhas" style="width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:var(--r);display:block" loading="lazy">
+      <img src="${esc(TX.dc_foto)}" alt="${t('dc_foto_alt')}" style="width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:var(--r);display:block" loading="lazy">
       <figcaption class="small" style="margin-top:10px;color:#FFE7E5">Associação Wise Madness · CNPJ 13.890.668/0001-01 · Bauru, SP</figcaption>
     </figure>
   </div>
@@ -874,13 +879,13 @@ P.doe = () => `
 </div></div>
 <section class="block"><div class="wrap cols2">
   <div>
-    <h2 style="margin-bottom:20px">Para onde vai sua doação</h2>
-    <ul class="where"><li>Atividades socioeducativas</li><li>Oficinas culturais, artísticas, esportivas e educativas</li><li>Materiais pedagógicos e culturais</li><li>Alimentação e itens de uso diário</li><li>Estrutura dos espaços de atendimento</li><li>Ações de acolhimento e convivência</li><li>Projetos de fortalecimento de vínculos</li><li>Apoio às equipes dos projetos</li></ul>
-    <p style="margin-top:20px">As contas da Wise são auditadas, e as doações têm conta bancária própria. <a class="link" href="#transparencia">Veja a transparência</a></p>
-    <h2 style="margin:56px 0 12px">Perguntas sobre doação</h2>
-    ${[['Posso doar qualquer valor?', 'Sim. Toda contribuição ajuda a manter os projetos. Você pode doar uma vez ou todo mês.'], ['A doação é segura?', 'Doe só pelos canais desta página. Antes de pagar, confira se o favorecido é a Associação Wise Madness e se o CNPJ é 13.890.668/0001-01.'], ['Para onde vai a minha doação?', 'Para a manutenção dos projetos sociais, culturais, esportivos, educativos e de acolhimento da Wise em Bauru.'], ['Empresas podem apoiar?', 'Sim, com doações, patrocínio, projetos incentivados, ações sociais e voluntariado corporativo. Fale com a equipe pelo (14) 3208-7400.'], ['Como sei como o dinheiro foi usado?', 'Os balanços, o parecer da auditoria e a prestação de contas de cada parceria estão na área de Transparência.']].map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}
+    <h2 style="margin-bottom:20px">${t('dc_onde_titulo')}</h2>
+    <ul class="where">${(Array.isArray(TX.dc_onde) ? TX.dc_onde : String(TX.dc_onde || '').split('\n')).filter(Boolean).map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+    <p style="margin-top:20px">${t('dc_transp')} <a class="link" href="#transparencia">Veja a transparência</a></p>
+    <h2 style="margin:56px 0 12px">${t('dc_faq_titulo')}</h2>
+    ${FAQ.filter(f => f.onde === 'Página de doação').map(f => `<details class="faq"><summary>${esc(f.pergunta)}</summary><p>${esc(f.resposta)}</p></details>`).join('')}
   </div>
-  <aside class="aside"><h3>Dados da instituição</h3><ul><li><b>Associação Wise Madness</b></li><li>CNPJ 13.890.668/0001-01</li><li>Associação privada sem fins lucrativos, ativa desde 23/05/2011</li><li>Bauru, SP</li></ul><h3>Dúvidas</h3><ul><li>(14) 3208-7400</li><li>adm@wisemadness.com.br</li></ul></aside>
+  <aside class="aside"><h3>Dados da instituição</h3><ul><li><b>${esc(ORG.nome)}</b></li><li>CNPJ ${esc(ORG.cnpj)}</li><li>Associação privada sem fins lucrativos, ativa desde ${esc(ORG.abertura)}</li><li>Bauru, SP</li></ul><h3>Dúvidas</h3><ul><li>${esc(ORG.tel)}</li><li>${esc(ORG.email)}</li></ul></aside>
 </div></section>`;
 P.doe.after = () => {
   // Ao voltar do Asaas pelo botão "Voltar" do navegador, a página pode ser restaurada do jeito que estava
@@ -945,29 +950,30 @@ P.doe.after = () => {
 };
 
 P.contato = () => `
-${phead('', 'Contato', 'Fale com a sede administrativa ou direto com a unidade.')}
+${phead('', t('ct_titulo'), t('ct_lead'))}
 <section class="block"><div class="wrap">
   <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
-    <a class="q" href="#doe"><h3>Doações</h3><p>(14) 3208-7400</p></a>
-    <a class="q" href="#parceiros"><h3>Empresas e parcerias</h3><p>adm@wisemadness.com.br</p></a>
+    <a class="q" href="#doe"><h3>Doações</h3><p>${esc(ORG.tel)}</p></a>
+    <a class="q" href="#parceiros"><h3>Empresas e parcerias</h3><p>${esc(ORG.email)}</p></a>
     <a class="q" href="#participe"><h3>Voluntariado</h3><p>Formulário de inscrição</p></a>
     <a class="q" href="#ouvidoria"><h3>Ouvidoria</h3><p>Inclusive anônima</p></a>
   </div>
-  <h2 class="h">Unidades</h2>
+  <h2 class="h">${t('ct_unidades')}</h2>
   <div class="units">${L.unidades.map(u => `<div class="unit"><span class="rn">${esc(u.codigo)}</span><h3>${esc(u.nome)}</h3><p>${esc(u.tipo)}</p><p><b>${esc(u.tel)}</b></p><p>${esc(u.email)}</p><p>${u.protegido || !u.end ? 'Endereço protegido' : esc(u.end)}</p><p class="muted">${esc(u.hor)}</p></div>`).join('')}</div>
 </div></section>`;
 
 P.perguntas = () => `
-${phead('<a href="#quem-somos">Quem somos</a>', 'Perguntas frequentes', '')}
+${phead('<a href="#quem-somos">Quem somos</a>', t('fq_titulo'), '')}
 <section class="block"><div class="wrap prose">
-${[['O que é a Wise Madness?', 'Uma associação sociocultural sem fins lucrativos de Bauru, criada em 2006, que atende crianças, adolescentes e jovens com arte, cultura, esporte, qualificação e acolhimento.'], ['O que é uma organização da sociedade civil?', 'É uma entidade privada sem fins lucrativos que atua em causas de interesse público. Quando recebe recursos públicos, segue a Lei 13.019/2014 e presta contas de cada parceria.'], ['Como posso ajudar?', 'Doando uma vez ou todo mês, sendo voluntário ou trazendo sua empresa como parceira.'], ['Como me inscrevo como voluntário?', 'Pelo formulário da página Participe. A equipe responde por e-mail com as oportunidades abertas.'], ['As atividades são pagas?', 'Não. Todos os serviços e projetos da Wise são gratuitos para as crianças, adolescentes e famílias.']].map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}
+${FAQ.filter(f => f.onde === 'Perguntas frequentes').map(f => `<details class="faq"><summary>${esc(f.pergunta)}</summary><p>${esc(f.resposta)}</p></details>`).join('')}
 </div></section>`;
 
-P.termos = () => `${phead('', 'Termos de uso', '')}<section class="block"><div class="wrap prose"><p>Ao acessar este site, você concorda com estes termos e com as leis aplicáveis. Os materiais publicados são protegidos por direitos autorais e podem ser baixados para consulta pessoal e não comercial.</p><p>Os documentos da área de Transparência são públicos e podem ser usados para fiscalização e controle social.</p><p>Dúvidas: adm@wisemadness.com.br.</p></div></section>`;
-P.privacidade = () => `${phead('', 'Política de privacidade', '')}<section class="block"><div class="wrap prose"><p>A Wise coleta dados pessoais apenas quando você preenche um formulário (voluntariado, ouvidoria, doação) e só para responder ao seu pedido, de acordo com a Lei Geral de Proteção de Dados (LGPD).</p><p>Não divulgamos dados de crianças e adolescentes atendidos, nem endereços das casas de acolhimento. Não compartilhamos seus dados com terceiros, exceto quando a lei exigir.</p><p>Para consultar, corrigir ou apagar seus dados, escreva para adm@wisemadness.com.br.</p></div></section>`;
+P.termos = () => `${phead('', t('termos_titulo'), '')}<section class="block"><div class="wrap prose">${paras(TX.termos_texto)}</div></section>`;
+P.privacidade = () => `${phead('', t('priv_titulo'), '')}<section class="block"><div class="wrap prose">${paras(TX.priv_texto)}</div></section>`;
 
 // ---------- roteador ----------
 function route(keep) {
+  aplicarGlobais();
   let h = (location.hash || '#inicio').slice(1) || 'inicio';
   if (/(^|&)(access_token|error_description|error)=/.test(h)) h = 'adm'; // retorno de link de login/recuperação de senha
   let html, after, sec = h;

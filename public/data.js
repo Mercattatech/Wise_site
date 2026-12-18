@@ -275,3 +275,105 @@ const CONTAS = {
     ['Pagamentos', 'Ag. 3015-5', 'C/C 46.123-7', 'Banco do Brasil'],
   ],
 };
+
+const FAQ_GERAL = [['O que é a Wise Madness?', 'Uma associação sociocultural sem fins lucrativos de Bauru, criada em 2006, que atende crianças, adolescentes e jovens com arte, cultura, esporte, qualificação e acolhimento.'], ['O que é uma organização da sociedade civil?', 'É uma entidade privada sem fins lucrativos que atua em causas de interesse público. Quando recebe recursos públicos, segue a Lei 13.019/2014 e presta contas de cada parceria.'], ['Como posso ajudar?', 'Doando uma vez ou todo mês, sendo voluntário ou trazendo sua empresa como parceira.'], ['Como me inscrevo como voluntário?', 'Pelo formulário da página Participe. A equipe responde por e-mail com as oportunidades abertas.'], ['As atividades são pagas?', 'Não. Todos os serviços e projetos da Wise são gratuitos para as crianças, adolescentes e famílias.']];
+const FAQ_DOE = [['Posso doar qualquer valor?', 'Sim. Toda contribuição ajuda a manter os projetos. Você pode doar uma vez ou todo mês.'], ['A doação é segura?', 'Doe só pelos canais desta página. Antes de pagar, confira se o favorecido é a Associação Wise Madness e se o CNPJ é 13.890.668/0001-01.'], ['Para onde vai a minha doação?', 'Para a manutenção dos projetos sociais, culturais, esportivos, educativos e de acolhimento da Wise em Bauru.'], ['Empresas podem apoiar?', 'Sim, com doações, patrocínio, projetos incentivados, ações sociais e voluntariado corporativo. Fale com a equipe pelo (14) 3208-7400.'], ['Como sei como o dinheiro foi usado?', 'Os balanços, o parecer da auditoria e a prestação de contas de cada parceria estão na área de Transparência.']];
+const ITENS_ONDE = ["Atividades socioeducativas", "Oficinas culturais, artísticas, esportivas e educativas", "Materiais pedagógicos e culturais", "Alimentação e itens de uso diário", "Estrutura dos espaços de atendimento", "Ações de acolhimento e convivência", "Projetos de fortalecimento de vínculos", "Apoio às equipes dos projetos"];
+
+
+// ============================================================================
+// CONTEÚDO EDITÁVEL PELA ÁREA ADMINISTRATIVA (#adm)
+// Tudo abaixo é o texto de partida (o mesmo que o site mostrava). Depois de publicado, quem manda é o
+// banco de dados: o que for editado no painel substitui estes valores (ver applySite em store.js).
+// ============================================================================
+
+Object.assign(SERVICOS[0], { tituloHome: 'Serviço de Convivência', tagHome: '565 por dia', resumoHome: 'Crianças e adolescentes de 6 a 15 anos, no contraturno escolar, em três unidades.', tagLista: '6 a 15 anos' });
+Object.assign(SERVICOS[1], { tituloHome: 'Acolhimento institucional', tagHome: '40 acolhidos', resumoHome: 'Duas casas que cuidam de crianças e adolescentes afastados temporariamente da família. Para protegê-los, não mostramos fotos nem endereços.', tagLista: '0 a 17 anos' });
+
+// Textos fixos das páginas. {n} vira o número de parceiros.
+const TX = {
+  faixa: 'Protótipo de redesign. Textos e documentos vêm do site atual (08/11/2026); valores marcados “em revisão” precisam de confirmação da Wise.',
+  rodape_texto: 'Arte, cultura, esporte e acolhimento para crianças e adolescentes de Bauru desde 2006.',
+
+  hero_selo: 'Desde 2006 em Bauru',
+  hero_titulo: 'Juntos, transformamos vidas e construímos um futuro melhor',
+  hero_texto: 'Arte, cultura, esporte e acolhimento para crianças e adolescentes em situação de vulnerabilidade.',
+  hero_btn1: 'Doe agora', hero_btn2: 'Conheça a Wise',
+  hero_img: 'img/hero.jpg', hero_alt: 'Dezenas de crianças e adolescentes da Wise Madness reunidos numa quadra, com camisetas vermelhas e laranja',
+  home_fazemos_titulo: 'O que fazemos',
+  home_fazemos_texto: 'Dois serviços socioassistenciais em parceria com a Prefeitura de Bauru e sete projetos de arte, esporte e qualificação.',
+  home_transp_titulo: 'Transparência que dá para conferir',
+  home_transp_texto: 'Cada parceria com o poder público tem termo, conta bancária e repasses publicados. Os balanços estão disponíveis desde 2016, e o de 2025 passou por auditoria independente.',
+  home_transp_btn: 'Abrir o portal de transparência',
+  home_acontece_titulo: 'Acontece na Wise', home_acontece_texto: 'Prêmios, campeonatos e as novidades das unidades.',
+  home_parc_titulo: 'Quem caminha com a gente', home_parc_texto: 'Poder público, conselhos e empresas que financiam e apoiam o trabalho.',
+  home_doe_titulo: 'Doe para manter os projetos vivos',
+  home_doe_texto: 'Doação única ou mensal, por cartão ou PIX. Sua contribuição mantém oficinas, alimentação e o cuidado diário nas unidades.',
+  home_doe_btn: 'Quero doar',
+  home_part_titulo: 'Doe seu tempo ou o apoio da sua empresa',
+  home_part_texto: 'Voluntariado em oficinas, eventos e comunicação, patrocínio, projetos incentivados e voluntariado corporativo.',
+  home_part_btn: 'Ver como participar',
+
+  qs_titulo: 'Uma associação que nasceu na rua, no palco e na quadra',
+  qs_lead: 'Somos a Wise, associação sociocultural de Bauru que transforma vidas por meio da arte, da cultura, do esporte e de ações sociais.',
+  qs_historia: 'Nossa história', qs_img: 'img/sobre.jpg', qs_img_alt: 'Meninas e meninos da Wise dançando em apresentação, com camisetas vermelhas',
+  qs_dir_titulo: 'Diretoria', qs_dir_texto: 'Eleita em assembleia, conforme a ata de 4 de maio de 2026.',
+  qs_ata: '1792183786799_13_-_Ata_12_Altera_o_04_de_maio_de_2026.pdf',
+  qs_uni_titulo: 'Sete unidades em Bauru', qs_uni_texto: 'Quatro unidades do Serviço de Convivência, duas casas de acolhimento e a sede administrativa.',
+  qs_premio_titulo: 'Prêmio Responsabilidade Social',
+  qs_premio_texto: 'Todo ano, a Wise reconhece as empresas e pessoas que sustentam o trabalho. A 4ª edição foi em 20 de agosto de 2026, no Alameda Hall.',
+
+  of_titulo: 'O que fazemos', of_lead: 'Dois serviços socioassistenciais contínuos e sete projetos de arte, esporte e qualificação, todos gratuitos.',
+  of_servicos: 'Serviços socioassistenciais', of_projetos: 'Projetos',
+
+  ac_titulo: 'Acontece na Wise', ac_lead: 'Eventos, notícias, o informativo Wise News e materiais para baixar.',
+  ac_video_texto: 'Vídeos das apresentações estão no', ac_video_link: 'canal da Wise no YouTube', ac_video_url: 'https://www.youtube.com/@WMsabialoucura',
+
+  pc_titulo: 'Parceiros', pc_lead: '{n} organizações financiam, patrocinam e apoiam o trabalho da Wise.', pc_apoiadores: 'Apoiadores',
+  pc_cta_titulo: 'Sua empresa pode apoiar',
+  pc_cta_texto: 'Doações, patrocínio de projetos incentivados (como as Oficinas Culturais pela Lei Rouanet), ações sociais e voluntariado corporativo.',
+  pc_cta_btn: 'Falar com a equipe',
+
+  pt_titulo: 'Participe', pt_lead: 'Você pode doar, ser voluntário ou trazer sua empresa para perto da Wise.',
+  pt_doar_titulo: 'Doar', pt_doar_texto: 'Doação única ou mensal, por cartão ou PIX.', pt_doar_btn: 'Fazer uma doação',
+  pt_emp_titulo: 'Para empresas', pt_emp_texto: 'Patrocínio de projetos incentivados (Lei Rouanet), doações, ações sociais e voluntariado corporativo. Dezenas de empresas de Bauru e região já apoiam.', pt_emp_btn: 'Ver parceiros',
+  pt_vol_titulo: 'Seja voluntário', pt_vol_texto: 'Conte como quer ajudar. A equipe responde por e-mail com as oportunidades abertas nas unidades.',
+
+  ct_titulo: 'Contato', ct_lead: 'Fale com a sede administrativa ou direto com a unidade.', ct_unidades: 'Unidades',
+
+  dc_titulo: 'Doe para transformar a vida de crianças e jovens em Bauru',
+  dc_lead: 'Sua contribuição mantém oficinas, alimentação, materiais e o cuidado diário nas sete unidades da Wise.',
+  dc_foto: 'img/sobre.jpg', dc_foto_alt: 'Crianças e adolescentes da Wise Madness dançando em apresentação, com camisetas vermelhas',
+  dc_onde_titulo: 'Para onde vai sua doação',
+  dc_onde: ITENS_ONDE,
+  dc_transp: 'As contas da Wise são auditadas, e as doações têm conta bancária própria.',
+  dc_faq_titulo: 'Perguntas sobre doação',
+
+  fq_titulo: 'Perguntas frequentes',
+  termos_titulo: 'Termos de uso',
+  termos_texto: 'Ao acessar este site, você concorda com estes termos e com as leis aplicáveis. Os materiais publicados são protegidos por direitos autorais e podem ser baixados para consulta pessoal e não comercial.\n\nOs documentos da área de Transparência são públicos e podem ser usados para fiscalização e controle social.\n\nDúvidas: adm@wisemadness.com.br.',
+  priv_titulo: 'Política de privacidade',
+  priv_texto: 'A Wise coleta dados pessoais apenas quando você preenche um formulário (voluntariado, ouvidoria, doação) e só para responder ao seu pedido, de acordo com a Lei Geral de Proteção de Dados (LGPD).\n\nNão divulgamos dados de crianças e adolescentes atendidos, nem endereços das casas de acolhimento. Não compartilhamos seus dados com terceiros, exceto quando a lei exigir.\n\nPara consultar, corrigir ou apagar seus dados, escreva para adm@wisemadness.com.br.',
+};
+
+const AREAS_PROJETO = ['Arte e cultura', 'Esporte', 'Qualificação'];
+const TIPOS_ACONTECE = ['Evento', 'Notícia', 'Wise News', 'Material'];
+const GRUPOS_PARCEIROS = ['Poder público e conselhos', 'Patrocinadores e investidores', 'Apoiadores'];
+
+// Perguntas frequentes: "geral" aparece em #perguntas e "doacao" na página de doação.
+const FAQ = [
+  ...FAQ_GERAL.map(([pergunta, resposta]) => ({ pergunta, resposta, onde: 'Perguntas frequentes' })),
+  ...FAQ_DOE.map(([pergunta, resposta]) => ({ pergunta, resposta, onde: 'Página de doação' })),
+];
+const FAQ_LOCAIS = ['Perguntas frequentes', 'Página de doação'];
+
+// Parceiros: lista única com grupo e destaque na página inicial (derivada de LOGOS/LOGO_GROUPS).
+const HOME_LOGOS = ['Prefeitura de Bauru', 'CMDCA Bauru', 'Condeca', 'BTG Pactual', 'Lwart', 'Mezzani', 'Paschoalotto', 'Toyota Mori Motors', 'Hyundai', 'Mesa Brasil Sesc', 'Witzler Energia', 'Confiança Supermercados'];
+const PARCEIROS_PADRAO = (() => {
+  const out = []; let o = 0;
+  const grupos = Object.entries(LOGO_GROUPS);
+  grupos.forEach(([g, nomes]) => nomes.forEach(n => { const l = LOGOS.find(x => x[0] === n); if (l) out.push({ nome: l[0], arquivo: l[1], grupo: g, destaque: HOME_LOGOS.includes(n), ordem: o++ }); }));
+  const usados = new Set(out.map(x => x.nome));
+  LOGOS.filter(l => !usados.has(l[0])).forEach(l => out.push({ nome: l[0], arquivo: l[1], grupo: 'Apoiadores', destaque: HOME_LOGOS.includes(l[0]), ordem: o++ }));
+  return out;
+})();

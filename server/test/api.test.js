@@ -279,6 +279,22 @@ test('usuários: criar com senha gerada, entrar, redefinir, remover', async () =
   assert.equal((await call('GET', '/api/admin/usuarios')).json.length, 1);
 });
 
+test('conteúdo do site: coleções novas, seed carregado, só admin edita', async () => {
+  const guarda = cookie; cookie = '';
+  const todos = await call('GET', '/api/transparencia');
+  const cols = new Set(todos.json.map((r) => r.colecao));
+  for (const c of ['site', 'stats', 'timeline', 'servicos', 'projetos', 'acontece', 'parceiros', 'faq']) assert.ok(cols.has(c), 'seed de ' + c);
+  assert.equal((await call('PUT', '/api/transparencia/projetos/hack', { data: { nome: 'x' } })).status, 401);
+  cookie = guarda;
+  assert.equal((await call('PUT', '/api/transparencia/projetos/teste-projeto', { data: { nome: 'Teste', area: 'Esporte', resumo: 'r', img: '', texto: ['a'], contatos: [] } })).status, 200);
+  const l = await call('GET', '/api/transparencia');
+  assert.ok(l.json.find((r) => r.colecao === 'projetos' && r.id === 'teste-projeto'));
+  assert.equal((await call('DELETE', '/api/transparencia/projetos/teste-projeto')).status, 200);
+  // documentos únicos (textos do site) podem ser editados, nunca apagados
+  assert.equal((await call('DELETE', '/api/transparencia/site/textos')).status, 400);
+  assert.equal((await call('PUT', '/api/transparencia/colecao-inventada/x', { data: {} })).status, 400);
+});
+
 test('criptografia AES-GCM: ida e volta; adulteração falha', () => {
   const segredo = '$aact_prod_abcdefghijklmnopqrstuvwxyz';
   const c = cifrar(segredo);

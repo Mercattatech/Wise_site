@@ -5,7 +5,7 @@ const DOC_CATS = ['Estatuto e atas', 'Certidões', 'Balanços e auditoria', 'Rel
 const ESFERAS = ['Municipal', 'Estadual', 'Federal'];
 const TIPOS = ['Fomento', 'Colaboração', 'Acordo de cooperação'];
 
-const fileUrl = f => !f ? '' : /^(https?:)?\//.test(f) ? f : S + f;
+const fileUrl = f => !f ? '' : /^((https?:)?\/|img\/)/.test(f) ? f : S + f;
 
 function normParceria(p, i) {
   return {
@@ -40,6 +40,7 @@ function seedData() {
 // Estado vivo usado pelas páginas
 const L = Object.assign(seedData(), { source: 'site atual', ouvidoria: [], doacoes: { ativo: false } });
 const COLS = ['parcerias', 'documentos', 'contas', 'dirigentes', 'unidades'];
+Object.assign(L, { servicos: SERVICOS, projetos: PROJETOS, acontece: ACONTECE, parceiros: [], faq: FAQ, stats: STATS, timeline: [] });
 const SORTS = {
   parcerias: (a, b) => (b.ini || '').localeCompare(a.ini || ''),
   documentos: (a, b) => (b.ano - a.ano) || DOC_CATS.indexOf(a.cat) - DOC_CATS.indexOf(b.cat),
@@ -77,10 +78,35 @@ async function api(method, url, body, extra = {}) {
   return data;
 }
 
+// ---------- conteúdo editável do site (textos, serviços, projetos, eventos, parceiros...) ----------
+// As estruturas de data.js são alteradas "no lugar" para os modelos de página continuarem iguais.
+const porOrdem = (a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0);
+function applySite(rows) {
+  const semear = rows.some(r => r.colecao === 'site' && r.id === 'textos'); // banco já tem o conteúdo do site
+  if (!semear) return;
+  const col = c => rows.filter(r => r.colecao === c).map(r => Object.assign({}, r.data, { id: r.id })).sort(porOrdem);
+  const troca = (alvo, lista) => { alvo.length = 0; alvo.push(...lista); };
+  troca(STATS, col('stats'));
+  troca(TIMELINE, col('timeline').map(x => [x.ano, x.texto]));
+  troca(SERVICOS, col('servicos'));
+  troca(PROJETOS, col('projetos'));
+  troca(ACONTECE, col('acontece'));
+  troca(FAQ, col('faq'));
+  const parc = col('parceiros');
+  Object.assign(L, { servicos: SERVICOS, projetos: PROJETOS, acontece: ACONTECE, parceiros: parc, faq: FAQ, stats: STATS, timeline: col('timeline') });
+  troca(LOGOS, parc.map(x => [x.nome, x.arquivo]));
+  Object.keys(LOGO_GROUPS).forEach(k => delete LOGO_GROUPS[k]);
+  GRUPOS_PARCEIROS.filter(g => g !== 'Apoiadores').forEach(g => { const n = parc.filter(x => x.grupo === g).map(x => x.nome); if (n.length) LOGO_GROUPS[g] = n; });
+  troca(HOME_LOGOS, parc.filter(x => x.destaque).map(x => x.nome));
+  const textos = rows.find(r => r.colecao === 'site' && r.id === 'textos'); if (textos) Object.assign(TX, textos.data);
+  const org = rows.find(r => r.colecao === 'site' && r.id === 'org'); if (org) Object.assign(ORG, org.data);
+}
+
 async function loadTransparencia() {
   let data;
   try { data = await api('GET', '/api/transparencia'); } catch (e) { console.warn('transparencia', e.message); return; }
   if (!data || !data.length) return; // banco vazio: segue com o conteúdo de reserva (data.js)
+  applySite(data);
   COLS.forEach(c => {
     const rows = data.filter(r => r.colecao === c);
     L[c] = rows.map(r => Object.assign({}, r.data, { id: r.id })).sort(SORTS[c]);
@@ -142,15 +168,16 @@ async function touchConfig() {
   await api('PUT', '/api/transparencia/transp/config', { data: next });
 }
 async function afterWrite(col) { await loadTransparencia(); emit(col); }
+const COLS_TRANSP = ['parcerias', 'documentos', 'contas', 'dirigentes', 'unidades']; // só estas mudam "última atualização" da Transparência
 async function saveItem(col, id, data) {
   const clean = JSON.parse(JSON.stringify(data)); delete clean.id;
   await api('PUT', `/api/transparencia/${col}/${encodeURIComponent(id)}`, { data: clean });
-  await touchConfig();
+  if (COLS_TRANSP.includes(col)) await touchConfig();
   await afterWrite(col);
 }
 async function deleteItem(col, id) {
   await api('DELETE', `/api/transparencia/${col}/${encodeURIComponent(id)}`);
-  await touchConfig();
+  if (COLS_TRANSP.includes(col)) await touchConfig();
   await afterWrite(col);
 }
 async function saveConfig(data) {

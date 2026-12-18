@@ -4,7 +4,10 @@ import { exigirAdmin } from '../security.js';
 import { kpis, lerPublicacao, serie } from '../doacoes.js';
 
 const r = Router();
-const COLECOES = new Set(['parcerias', 'documentos', 'contas', 'dirigentes', 'unidades', 'transp']);
+// Coleções da Transparência e do conteúdo editável do site (mesma tabela, mesmas regras: leitura pública, escrita só admin).
+const COLECOES = new Set(['parcerias', 'documentos', 'contas', 'dirigentes', 'unidades', 'transp',
+  'site', 'stats', 'timeline', 'servicos', 'projetos', 'acontece', 'parceiros', 'faq']);
+const SO_EDITAR = new Set(['transp', 'site']); // documentos únicos: não podem ser apagados
 const ID_OK = /^[A-Za-z0-9._-]{1,80}$/;
 
 // Leitura pública de toda a Transparência
@@ -51,7 +54,7 @@ r.put('/:colecao/:id', exigirAdmin, async (req, res, next) => {
 r.delete('/:colecao/:id', exigirAdmin, async (req, res, next) => {
   try {
     const { colecao, id } = req.params;
-    if (!COLECOES.has(colecao) || colecao === 'transp' || !ID_OK.test(id)) return res.status(400).json({ error: 'Item inválido.' });
+    if (!COLECOES.has(colecao) || SO_EDITAR.has(colecao) || !ID_OK.test(id)) return res.status(400).json({ error: 'Item inválido.' });
     await query('delete from transparencia where colecao = $1 and id = $2', [colecao, id]);
     res.json({ ok: true });
   } catch (e) { next(e); }

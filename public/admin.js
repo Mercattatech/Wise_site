@@ -12,6 +12,8 @@ body.is-adm footer.site,body.is-adm .proto{display:none}
 .adm-nav a[aria-current="page"]{background:var(--ink);color:#fff}
 .adm-nav .n{font-size:.8rem;background:var(--red-soft);color:var(--red-d);border-radius:99px;padding:1px 8px}
 .adm-nav hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.adm-nav .navh{margin:18px 14px 6px;font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+@media (max-width:900px){.adm-nav .navh{display:none}}
 @media (max-width:900px){.adm{grid-template-columns:1fr;gap:20px}.adm-nav{display:flex;overflow-x:auto;gap:6px;margin:0 -24px;padding:0 24px 6px}.adm-nav a{white-space:nowrap;border:1.5px solid var(--line);border-radius:999px}.adm-nav hr{display:none}}
 .adm h2{font-size:1.7rem;margin:0 0 6px}
 .adm .sub{color:var(--muted);margin:0 0 24px}
@@ -79,9 +81,12 @@ table.at small{color:var(--muted);display:block}
 `;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-const NAV = [['adm', 'Painel'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da página'], ['-'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-recebidas', 'Painel de doações'], ['adm-doacoes', 'Integração Asaas'], ['adm-arquivos', 'Arquivos enviados'], ['adm-usuarios', 'Usuários']];
+const NAV = [['adm', 'Painel'], ['#', 'Site público'], ['adm-site', 'Textos do site'], ['adm-numeros', 'Números de impacto'], ['adm-historia', 'Nossa história'], ['adm-servicos', 'Serviços'], ['adm-projetos', 'Projetos'], ['adm-eventos', 'Acontece (eventos e notícias)'], ['adm-parceiros', 'Parceiros'], ['adm-faq', 'Perguntas frequentes'], ['adm-contatos', 'Contatos e redes'], ['#', 'Transparência'], ['adm-parcerias', 'Parcerias'], ['adm-documentos', 'Documentos'], ['adm-contas', 'Contas bancárias'], ['adm-diretoria', 'Diretoria'], ['adm-unidades', 'Unidades'], ['adm-textos', 'Textos da Transparência'], ['#', 'Outros'], ['adm-ouvidoria', 'Ouvidoria'], ['adm-recebidas', 'Painel de doações'], ['adm-doacoes', 'Integração Asaas'], ['adm-arquivos', 'Arquivos enviados'], ['adm-usuarios', 'Usuários']];
 const COLLECTION_BY = { parceria: 'parcerias', documento: 'documentos', conta: 'contas', dirigente: 'dirigentes', unidade: 'unidades' };
 const LIST_ROUTE = { parcerias: 'adm-parcerias', documentos: 'adm-documentos', contas: 'adm-contas', dirigentes: 'adm-diretoria', unidades: 'adm-unidades' };
+Object.assign(COLLECTION_BY, { servico: 'servicos', projeto: 'projetos', evento: 'acontece', parceiro: 'parceiros', faqitem: 'faq', numero: 'stats', marco: 'timeline' });
+Object.assign(LIST_ROUTE, { servicos: 'adm-servicos', projetos: 'adm-projetos', acontece: 'adm-eventos', parceiros: 'adm-parceiros', faq: 'adm-faq', stats: 'adm-numeros', timeline: 'adm-historia' });
+const SITE_KINDS = 'servico|projeto|evento|parceiro|faqitem|numero|marco';
 
 const money = v => brl(Number(v) || 0);
 const parseMoney = s => { s = String(s ?? '').trim(); if (!s) return 0; if (/,\d{1,2}$/.test(s) || s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); return Number(s.replace(/[^\d.-]/g, '')) || 0; };
@@ -141,6 +146,133 @@ const BLANK = {
   unidade: () => ({ codigo: '', nome: '', tipo: '', end: '', protegido: false, tel: '', email: '', hor: '', ordem: 10 }),
 };
 
+
+// ---------- conteúdo do site público (textos, serviços, projetos, eventos, parceiros...) ----------
+const linhasTxt = a => (Array.isArray(a) ? a : []).join('\n');
+const dasLinhas = v => String(v || '').split('\n').map(x => x.trim()).filter(Boolean);
+const toParas = a => (a && a.length ? a : ['']).map(p => ({ p }));
+const fromParas = a => (a || []).map(x => String(x.p || '').trim()).filter(Boolean);
+const toContatos = a => (a || []).map(([nome, tel]) => ({ nome, tel }));
+const fromContatos = a => (a || []).filter(c => (c.nome || '').trim() || (c.tel || '').trim()).map(c => [c.nome.trim(), c.tel.trim()]);
+const toIds = a => (a || []).join(', ');
+const fromIds = v => String(v || '').split(/[,\s]+/).filter(Boolean);
+const FP = (extra = {}) => F('texto', '', 'rep', Object.assign({ wide: 1, add: 'Adicionar parágrafo', fields: [F('p', 'Parágrafo', 'textarea', { wide: 1 })] }, extra));
+const FC = () => F('contatos', '', 'rep', { wide: 1, add: 'Adicionar contato', fields: [F('nome', 'Nome ou descrição'), F('tel', 'Telefone ou informação')] });
+
+const detalhes = [F('publico', 'Para quem'), F('onde', 'Onde'), F('quando', 'Quando')];
+SCHEMAS.servico = [
+  ['Serviço', [F('titulo', 'Título', 'text', { req: 1, wide: 1 }), F('resumo', 'Resumo (abre a página do serviço)', 'textarea', { req: 1, wide: 1 }), F('img', 'Foto', 'file', { wide: 1, hint: 'Deixe vazio para um cartão sem foto (como o do acolhimento, para proteger as crianças).' })]],
+  ['Cartão na página inicial', [F('tituloHome', 'Título curto'), F('tagHome', 'Etiqueta', 'text', { hint: 'Ex.: 565 por dia' }), F('resumoHome', 'Texto do cartão', 'textarea', { wide: 1 })]],
+  ['Cartão em "O que fazemos"', [F('tagLista', 'Etiqueta', 'text', { hint: 'Ex.: 6 a 15 anos' })]],
+  ['Informações da página', detalhes],
+  ['Texto da página', [FP()]],
+  ['Contatos', [FC()]],
+  ['Parcerias que financiam', [F('parcerias', 'Códigos das parcerias', 'text', { wide: 1, hint: 'Separe por vírgula. O código é o da Transparência (ex.: 3380, 3378). Aparecem como links na página.' })]],
+  ['Posição', [F('ordem', 'Ordem de exibição', 'number', { hint: 'Menor número aparece primeiro.' })]],
+];
+SCHEMAS.projeto = [
+  ['Projeto', [F('nome', 'Nome', 'text', { req: 1 }), F('area', 'Área', 'select', { opts: AREAS_PROJETO }), F('resumo', 'Resumo (cartão e abertura da página)', 'textarea', { req: 1, wide: 1 }), F('img', 'Foto ou cartaz', 'file', { wide: 1 }), F('poster', 'A imagem é um cartaz (aparece ao lado do texto, sem cortar)', 'check', { wide: 1 })]],
+  ['Informações da página', [...detalhes, F('custo', 'Custo')]],
+  ['Texto da página', [FP()]],
+  ['Grade de horários (opcional)', [F('grade', '', 'rep', { wide: 1, add: 'Adicionar oficina', fields: [F('unidade', 'Unidade'), F('oficina', 'Oficina'), F('horario', 'Dias e horários', 'text', { wide: 1 })] })]],
+  ['Contatos', [FC()]],
+  ['Parcerias que financiam', [F('parcerias', 'Códigos das parcerias', 'text', { wide: 1, hint: 'Separe por vírgula (opcional).' })]],
+  ['Posição', [F('ordem', 'Ordem de exibição', 'number')]],
+];
+SCHEMAS.evento = [['Evento, notícia ou material', [
+  F('tipo', 'Tipo', 'select', { opts: TIPOS_ACONTECE }), F('data', 'Data', 'text', { hint: 'Como deve aparecer. Ex.: 20/08/2026' }),
+  F('titulo', 'Título', 'text', { req: 1, wide: 1 }), F('texto', 'Texto', 'textarea', { req: 1, wide: 1 }),
+  F('img', 'Foto de capa', 'file', { wide: 1 }), F('pdf', 'Arquivo para baixar (PDF)', 'file', { wide: 1, hint: 'Opcional. Ex.: edição do Wise News.' }),
+  F('galeria', '', 'rep', { wide: 1, add: 'Adicionar foto à galeria', fields: [F('url', 'Foto', 'file')] }),
+  F('ordem', 'Ordem de exibição', 'number', { hint: 'Menor número aparece primeiro (mais recente = 0).' }),
+]]];
+SCHEMAS.parceiro = [['Parceiro', [
+  F('nome', 'Nome', 'text', { req: 1 }), F('grupo', 'Grupo', 'select', { opts: GRUPOS_PARCEIROS }),
+  F('arquivo', 'Logo', 'file', { req: 1, wide: 1, hint: 'PNG ou JPG, de preferência com fundo transparente.' }),
+  F('destaque', 'Mostrar na página inicial', 'check', { wide: 1 }), F('ordem', 'Ordem de exibição', 'number'),
+]]];
+SCHEMAS.faqitem = [['Pergunta', [F('pergunta', 'Pergunta', 'text', { req: 1, wide: 1 }), F('resposta', 'Resposta', 'textarea', { req: 1, wide: 1 }), F('onde', 'Onde aparece', 'select', { opts: FAQ_LOCAIS }), F('ordem', 'Ordem de exibição', 'number')]]];
+SCHEMAS.numero = [['Número de impacto', [F('n', 'Número', 'text', { req: 1, hint: 'Ex.: 565 ou 622.200' }), F('ordem', 'Ordem de exibição', 'number'), F('t', 'Descrição', 'text', { req: 1, wide: 1 })]]];
+SCHEMAS.marco = [['Marco da história', [F('ano', 'Ano', 'text', { req: 1 }), F('ordem', 'Ordem de exibição', 'number'), F('texto', 'O que aconteceu', 'textarea', { req: 1, wide: 1 })]]];
+
+// textos fixos das páginas, agrupados por página
+const tx = (k, label, type = 'text', o = {}) => F(k, label, type, Object.assign({ wide: type === 'textarea' || type === 'file' ? 1 : 0 }, o));
+SCHEMAS.site = [
+  ['Faixa de aviso (topo do site)', [tx('faixa', 'Texto da faixa', 'textarea', { hint: 'Deixe vazio para esconder a faixa.' })]],
+  ['Página inicial · abertura', [tx('hero_selo', 'Selo acima do título'), tx('hero_titulo', 'Título', 'text', { wide: 1 }), tx('hero_texto', 'Texto', 'textarea'), tx('hero_btn1', 'Botão principal'), tx('hero_btn2', 'Botão secundário'), tx('hero_img', 'Foto de fundo', 'file'), tx('hero_alt', 'Descrição da foto (acessibilidade)', 'text', { wide: 1 })]],
+  ['Página inicial · seções', [
+    tx('home_fazemos_titulo', 'O que fazemos · título'), tx('home_fazemos_texto', 'O que fazemos · texto', 'textarea'),
+    tx('home_transp_titulo', 'Transparência · título'), tx('home_transp_btn', 'Transparência · botão'), tx('home_transp_texto', 'Transparência · texto', 'textarea'),
+    tx('home_acontece_titulo', 'Acontece · título'), tx('home_acontece_texto', 'Acontece · texto', 'textarea'),
+    tx('home_parc_titulo', 'Parceiros · título'), tx('home_parc_texto', 'Parceiros · texto', 'textarea'),
+    tx('home_doe_titulo', 'Quadro "Doe" · título'), tx('home_doe_btn', 'Quadro "Doe" · botão'), tx('home_doe_texto', 'Quadro "Doe" · texto', 'textarea'),
+    tx('home_part_titulo', 'Quadro "Participe" · título'), tx('home_part_btn', 'Quadro "Participe" · botão'), tx('home_part_texto', 'Quadro "Participe" · texto', 'textarea'),
+  ]],
+  ['Quem somos', [tx('qs_titulo', 'Título', 'text', { wide: 1 }), tx('qs_lead', 'Texto de abertura', 'textarea'), tx('qs_historia', 'Título da história'), tx('qs_img', 'Foto', 'file'), tx('qs_img_alt', 'Descrição da foto', 'text', { wide: 1 }),
+    tx('qs_dir_titulo', 'Diretoria · título'), tx('qs_dir_texto', 'Diretoria · texto', 'text', { wide: 1 }), tx('qs_ata', 'Ata da diretoria (PDF)', 'file'),
+    tx('qs_uni_titulo', 'Unidades · título'), tx('qs_uni_texto', 'Unidades · texto', 'textarea'),
+    tx('qs_premio_titulo', 'Prêmio · título'), tx('qs_premio_texto', 'Prêmio · texto', 'textarea')]],
+  ['O que fazemos', [tx('of_titulo', 'Título'), tx('of_lead', 'Texto de abertura', 'textarea'), tx('of_servicos', 'Título da lista de serviços'), tx('of_projetos', 'Título da lista de projetos')]],
+  ['Acontece na Wise', [tx('ac_titulo', 'Título'), tx('ac_lead', 'Texto de abertura', 'textarea'), tx('ac_video_texto', 'Rodapé · texto antes do link'), tx('ac_video_link', 'Rodapé · texto do link'), tx('ac_video_url', 'Rodapé · endereço do link', 'text', { wide: 1 })]],
+  ['Parceiros', [tx('pc_titulo', 'Título'), tx('pc_lead', 'Texto de abertura', 'textarea', { hint: 'Use {n} para mostrar o número de parceiros.' }), tx('pc_apoiadores', 'Título do grupo "Apoiadores"'), tx('pc_cta_titulo', 'Quadro final · título'), tx('pc_cta_btn', 'Quadro final · botão'), tx('pc_cta_texto', 'Quadro final · texto', 'textarea')]],
+  ['Participe', [tx('pt_titulo', 'Título'), tx('pt_lead', 'Texto de abertura', 'textarea'), tx('pt_doar_titulo', 'Quadro Doar · título'), tx('pt_doar_btn', 'Quadro Doar · botão'), tx('pt_doar_texto', 'Quadro Doar · texto', 'textarea'), tx('pt_emp_titulo', 'Quadro Empresas · título'), tx('pt_emp_btn', 'Quadro Empresas · botão'), tx('pt_emp_texto', 'Quadro Empresas · texto', 'textarea'), tx('pt_vol_titulo', 'Voluntário · título'), tx('pt_vol_texto', 'Voluntário · texto', 'textarea')]],
+  ['Contato', [tx('ct_titulo', 'Título'), tx('ct_lead', 'Texto de abertura', 'textarea'), tx('ct_unidades', 'Título da lista de unidades')]],
+  ['Página de doação', [tx('dc_titulo', 'Título', 'text', { wide: 1 }), tx('dc_lead', 'Texto de abertura', 'textarea'), tx('dc_foto', 'Foto', 'file'), tx('dc_foto_alt', 'Descrição da foto', 'text', { wide: 1 }), tx('dc_onde_titulo', 'Título "para onde vai"'), tx('dc_onde', 'Lista "para onde vai a doação"', 'textarea', { hint: 'Um item por linha.' }), tx('dc_transp', 'Frase sobre transparência', 'textarea'), tx('dc_faq_titulo', 'Título das perguntas')]],
+  ['Perguntas, termos e privacidade', [tx('fq_titulo', 'Título das perguntas frequentes'), tx('termos_titulo', 'Termos de uso · título'), tx('termos_texto', 'Termos de uso · texto', 'textarea', { hint: 'Separe os parágrafos com uma linha em branco.' }), tx('priv_titulo', 'Privacidade · título'), tx('priv_texto', 'Privacidade · texto', 'textarea', { hint: 'Separe os parágrafos com uma linha em branco.' })]],
+  ['Rodapé', [tx('rodape_texto', 'Texto abaixo do logo', 'textarea')]],
+];
+SCHEMAS.org = [
+  ['Dados da associação', [F('nome', 'Nome', 'text', { req: 1 }), F('cnpj', 'CNPJ'), F('abertura', 'Ativa desde'), F('email', 'E-mail'), F('tel', 'Telefone'), F('horario', 'Horário de atendimento'), F('sede', 'Endereço da sede', 'text', { wide: 1 })]],
+  ['Missão, visão e valores', [F('missao', 'Missão', 'textarea', { wide: 1 }), F('visao', 'Visão', 'textarea', { wide: 1 }), F('valores', 'Valores', 'textarea', { wide: 1, hint: 'Um valor por linha.' })]],
+  ['Redes sociais', [F('redes', '', 'rep', { wide: 1, add: 'Adicionar rede', fields: [F('rede', 'Rede', 'select', { opts: ['Instagram', 'Facebook', 'YouTube', 'LinkedIn'] }), F('url', 'Endereço (link)', 'text', { req: 1 })] })]],
+];
+
+// conversões entre o formato guardado e o formato do formulário
+const SITE = {
+  servico: { col: 'servicos', list: 'adm-servicos', slug: 'servico-', novo: 'Novo serviço', nome: x => x.titulo,
+    blank: () => ({ titulo: '', resumo: '', img: '', tituloHome: '', tagHome: '', resumoHome: '', tagLista: '', publico: '', onde: '', quando: '', texto: toParas(), contatos: [], parcerias: '', ordem: 50 }),
+    toForm: x => ({ ...x, texto: toParas(x.texto), contatos: toContatos(x.contatos), parcerias: toIds(x.parcerias) }),
+    fromForm: d => ({ ...d, texto: fromParas(d.texto), contatos: fromContatos(d.contatos), parcerias: fromIds(d.parcerias) }) },
+  projeto: { col: 'projetos', list: 'adm-projetos', slug: 'projeto-', novo: 'Novo projeto', nome: x => x.nome,
+    blank: () => ({ nome: '', area: AREAS_PROJETO[0], resumo: '', img: '', poster: false, publico: '', onde: '', quando: '', custo: 'Gratuito', texto: toParas(), grade: [], contatos: [], parcerias: '', ordem: 50 }),
+    toForm: x => ({ ...x, poster: !!x.poster, texto: toParas(x.texto), contatos: toContatos(x.contatos), parcerias: toIds(x.parcerias),
+      grade: Object.entries(x.grade || {}).flatMap(([unidade, rows]) => rows.map(([oficina, horario]) => ({ unidade, oficina, horario }))) }),
+    fromForm: d => {
+      const grade = {}; (d.grade || []).filter(g => (g.oficina || '').trim()).forEach(g => { (grade[g.unidade.trim() || 'Unidade'] ||= []).push([g.oficina.trim(), g.horario.trim()]); });
+      const o = { ...d, texto: fromParas(d.texto), contatos: fromContatos(d.contatos), parcerias: fromIds(d.parcerias), grade };
+      if (!Object.keys(grade).length) delete o.grade; if (!o.poster) delete o.poster; if (!o.parcerias.length) delete o.parcerias; return o;
+    } },
+  evento: { col: 'acontece', list: 'adm-eventos', slug: 'acontece-', novo: 'Novo item em Acontece', nome: x => x.titulo,
+    blank: () => ({ tipo: TIPOS_ACONTECE[0], data: '', titulo: '', texto: '', img: '', pdf: '', galeria: [], ordem: 0 }),
+    toForm: x => ({ ...x, pdf: x.pdf || '', img: x.img || '', galeria: (x.galeria || []).map(url => ({ url })) }),
+    fromForm: d => { const o = { ...d, galeria: (d.galeria || []).map(g => g.url.trim()).filter(Boolean) }; if (!o.galeria.length) delete o.galeria; if (!o.pdf) delete o.pdf; if (!o.img) o.img = null; return o; } },
+  parceiro: { col: 'parceiros', list: 'adm-parceiros', novo: 'Novo parceiro', nome: x => x.nome, blank: () => ({ nome: '', arquivo: '', grupo: 'Apoiadores', destaque: false, ordem: 500 }), toForm: x => x, fromForm: d => d },
+  faqitem: { col: 'faq', list: 'adm-faq', novo: 'Nova pergunta', nome: x => x.pergunta, blank: () => ({ pergunta: '', resposta: '', onde: FAQ_LOCAIS[0], ordem: 50 }), toForm: x => x, fromForm: d => d },
+  numero: { col: 'stats', list: 'adm-numeros', novo: 'Novo número', nome: x => x.n, blank: () => ({ n: '', t: '', ordem: 50 }), toForm: x => x, fromForm: d => d },
+  marco: { col: 'timeline', list: 'adm-historia', novo: 'Novo marco', nome: x => x.ano, blank: () => ({ ano: '', texto: '', ordem: 50 }), toForm: x => x, fromForm: d => d },
+};
+Object.entries(SITE).forEach(([k, v]) => { BLANK[k] = v.blank; });
+const SINGLES = {
+  'adm-site': { kind: 'site', col: 'site', id: 'textos', titulo: 'Textos do site', get: () => ({ ...TX, dc_onde: linhasTxt(Array.isArray(TX.dc_onde) ? TX.dc_onde : dasLinhas(TX.dc_onde)) }), fromForm: d => ({ ...d, dc_onde: dasLinhas(d.dc_onde) }) },
+  'adm-contatos': { kind: 'org', col: 'site', id: 'org', titulo: 'Contatos e redes', get: () => ({ ...ORG, valores: linhasTxt(ORG.valores), redes: (ORG.redes || []).map(([rede, url]) => ({ rede, url })) }), fromForm: d => ({ ...d, valores: dasLinhas(d.valores), redes: (d.redes || []).filter(r => (r.url || '').trim()).map(r => [r.rede, r.url.trim()]) }) },
+};
+const SINGLE_BY_KIND = Object.fromEntries(Object.entries(SINGLES).map(([route, v]) => [v.kind, { ...v, route }]));
+const isSingle = k => k === 'config' || !!SINGLE_BY_KIND[k];
+const kindList = k => k === 'parceiro' ? L.parceiros : (L[COLLECTION_BY[k]] || []);
+const singleView = kind => { const sg = SINGLE_BY_KIND[kind]; S_.kind = kind; S_.cur = JSON.parse(JSON.stringify(sg.get())); return formView(kind, kind, S_.cur, false); };
+const nameOf = (it, kind) => (SITE[kind] ? SITE[kind].nome(it) : '') || it.nome || it.uso || '';
+
+// listas do painel
+const orderCol = (a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0);
+const listaSite = (titulo, sub, kind, rows, cols, row) => simpleList(titulo, sub, kind, rows.slice().sort(orderCol), cols, row);
+const listServicos = () => listaSite('Serviços', 'Serviços socioassistenciais mostrados na página inicial e em "O que fazemos".', 'servico', L.servicos, ['Título', 'Etiqueta', 'Ordem'], r => [`<b>${esc(r.titulo)}</b><small>${esc(r.resumo)}</small>`, esc(r.tagLista || ''), r.ordem ?? '']);
+const listProjetos = () => listaSite('Projetos', 'Projetos de arte, esporte e qualificação.', 'projeto', L.projetos, ['Projeto', 'Área', 'Ordem'], r => [`<b>${esc(r.nome)}</b><small>${esc(r.resumo)}</small>`, esc(r.area), r.ordem ?? '']);
+const listEventos = () => listaSite('Acontece (eventos e notícias)', 'Eventos, notícias, edições do Wise News e materiais para baixar.', 'evento', L.acontece, ['Data', 'Título', 'Tipo', 'Ordem'], r => [esc(r.data), `<b>${esc(r.titulo)}</b>`, esc(r.tipo), r.ordem ?? '']);
+const listParceiros = () => listaSite('Parceiros', 'Logos dos parceiros, por grupo. Marque "Mostrar na página inicial" para destacar.', 'parceiro', L.parceiros, ['Logo', 'Nome', 'Grupo', 'Início', 'Ordem'], r => [`<img src="${esc(logoSrc(r.arquivo))}" alt="" style="height:34px;width:auto">`, `<b>${esc(r.nome)}</b>`, esc(r.grupo), r.destaque ? '<span class="pill ok">Sim</span>' : '–', r.ordem ?? '']);
+const listFaq = () => listaSite('Perguntas frequentes', 'Aparecem em "Perguntas frequentes" e na página de doação.', 'faqitem', L.faq, ['Pergunta', 'Onde aparece', 'Ordem'], r => [`<b>${esc(r.pergunta)}</b>`, esc(r.onde), r.ordem ?? '']);
+const listNumeros = () => listaSite('Números de impacto', 'Faixa de números logo abaixo da abertura da página inicial.', 'numero', L.stats, ['Número', 'Descrição', 'Ordem'], r => [`<b>${esc(r.n)}</b>`, esc(r.t), r.ordem ?? '']);
+const listMarcos = () => listaSite('Nossa história', 'Linha do tempo da página Quem somos.', 'marco', L.timeline, ['Ano', 'O que aconteceu', 'Ordem'], r => [`<b>${esc(r.ano)}</b>`, esc(r.texto), r.ordem ?? '']);
+
 // ---------- estado ----------
 const S_ = { editing: false, dirty: false, form: null, kind: null, id: null, isNew: false, cur: null, skipHash: false };
 const toast = (t, err) => { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 4200); };
@@ -178,8 +310,8 @@ const whoBar = () => CAP.session ? `<span class="adm-who">${esc(CAP.email)}${CAP
 const topBar = (detail) => `<div class="adm-top"><div class="wrap"><div><h1>Área administrativa</h1>${detail ? `<p>${detail}</p>` : ''}</div><span style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${whoBar()}<a class="ab" style="background:transparent;color:#fff;border-color:#fff" href="#transparencia">Ver a Transparência pública</a></span></div></div>`;
 const gateShell = body => `${topBar('')}<div class="adm-solo">${body}</div>`;
 const shell = (h, body) => `${topBar(`Transparência · ${L.source === 'banco' ? 'dados do banco' : 'dados de reserva do site atual'} · última atualização ${fmtDT(L.config.atualizadoEm)}`)}
-<div class="wrap adm"><nav class="adm-nav" aria-label="Área administrativa">${NAV.map(([r, t]) => r === '-' ? '<hr>' : `<a href="#${r}" ${navActive(h, r) ? 'aria-current="page"' : ''}>${t}${r === 'adm-ouvidoria' && L.ouvidoria.filter(m => m.status === 'Nova').length ? `<span class="n">${L.ouvidoria.filter(m => m.status === 'Nova').length}</span>` : ''}</a>`).join('')}</nav><div id="admBody">${body}</div></div>`;
-const navActive = (h, r) => h === r || (r === 'adm-parcerias' && h.startsWith('adm-parceria-')) || (r === 'adm-documentos' && h.startsWith('adm-documento-')) || (r === 'adm-contas' && h.startsWith('adm-conta-')) || (r === 'adm-diretoria' && h.startsWith('adm-dirigente-')) || (r === 'adm-unidades' && h.startsWith('adm-unidade-'));
+<div class="wrap adm"><nav class="adm-nav" aria-label="Área administrativa">${NAV.map(([r, t]) => r === '-' ? '<hr>' : r === '#' ? `<p class="navh">${t}</p>` : `<a href="#${r}" ${navActive(h, r) ? 'aria-current="page"' : ''}>${t}${r === 'adm-ouvidoria' && L.ouvidoria.filter(m => m.status === 'Nova').length ? `<span class="n">${L.ouvidoria.filter(m => m.status === 'Nova').length}</span>` : ''}</a>`).join('')}</nav><div id="admBody">${body}</div></div>`;
+const navActive = (h, r) => h === r || Object.entries(SITE).some(([k, v]) => v.list === r && h.startsWith(`adm-${k}-`)) || (r === 'adm-parcerias' && h.startsWith('adm-parceria-')) || (r === 'adm-documentos' && h.startsWith('adm-documento-')) || (r === 'adm-contas' && h.startsWith('adm-conta-')) || (r === 'adm-diretoria' && h.startsWith('adm-dirigente-')) || (r === 'adm-unidades' && h.startsWith('adm-unidade-'));
 
 function gate() {
   if (!CAP.ready) return `<div class="gate"><h2>Verificando seu acesso…</h2><p class="muted">Isso leva poucos segundos.</p></div>`;
@@ -313,15 +445,16 @@ function collect() {
 function formView(kind, id, item, isNew) {
   const schema = SCHEMAS[kind];
   const title = { parceria: 'parceria', documento: 'documento', conta: 'conta bancária', dirigente: 'dirigente', unidade: 'unidade', config: '' }[kind];
-  const back = kind === 'config' ? 'adm' : LIST_ROUTE[COLLECTION_BY[kind]];
-  const pub = kind === 'parceria' && !isNew ? `<a class="ab" href="#parceria-${id}" target="_self">Ver no site</a>` : '';
-  return `<div class="adm-bar"><div>${kind !== 'config' ? `<p style="margin:0 0 6px"><a class="link" href="#${back}">Voltar</a></p>` : ''}<h2>${kind === 'config' ? 'Textos da página' : (isNew ? 'Nova ' + title : esc(item.nome || item.uso || title))}</h2></div>${pub}</div>
+  const single = isSingle(kind), sg = SINGLE_BY_KIND[kind];
+  const back = single ? (sg ? sg.route : 'adm') : LIST_ROUTE[COLLECTION_BY[kind]];
+  const pub = kind === 'parceria' && !isNew ? `<a class="ab" href="#parceria-${id}" target="_self">Ver no site</a>` : (SITE[kind] && SITE[kind].slug && !isNew ? `<a class="ab" href="#${esc(id)}" target="_blank" rel="noopener">Ver no site</a>` : '');
+  return `<div class="adm-bar"><div>${!single ? `<p style="margin:0 0 6px"><a class="link" href="#${back}">Voltar</a></p>` : ''}<h2>${kind === 'config' ? 'Textos da Transparência' : sg ? sg.titulo : (isNew ? (SITE[kind] ? SITE[kind].novo : 'Nova ' + title) : esc(nameOf(item, kind) || title))}</h2></div>${pub}</div>
   <form id="aform" class="af" novalidate>
     ${kind === 'parceria' && isNew ? `<fieldset><legend>Código</legend><div class="grid"><div><label class="l" for="f_newid">Código curto <span class="req">*</span></label><input type="text" id="f_newid" placeholder="Ex.: 3316 ou condeca-2026"><p class="hint">Vira o endereço da página: #parceria-código. Não pode ser trocado depois.</p></div></div></fieldset>` : ''}
     ${schema.map(([leg, fields]) => `<fieldset><legend>${leg}</legend><div class="grid">${fields.map(f => fieldHTML(f, item[f.k], f.k)).join('')}</div></fieldset>`).join('')}
     <datalist id="areas">${[...new Set(L.parcerias.map(p => p.area))].map(a => `<option value="${esc(a)}">`).join('')}</datalist>
     <datalist id="grupos">${[...new Set(L.contas.map(c => c.grupo))].map(a => `<option value="${esc(a)}">`).join('')}</datalist>
-    <div class="savebar"><button class="btn btn-red btn-sm" type="submit" id="aSave">Salvar e publicar</button><a class="ab" href="#${back}">Cancelar</a>${!isNew && kind !== 'config' ? `<button class="ab red" type="button" id="aDel">Excluir</button>` : ''}<span class="msg" id="aMsg">Alterações aparecem no site assim que você salva.</span></div>
+    <div class="savebar"><button class="btn btn-red btn-sm" type="submit" id="aSave">Salvar e publicar</button><a class="ab" href="#${back}">Cancelar</a>${!isNew && !single ? `<button class="ab red" type="button" id="aDel">Excluir</button>` : ''}<span class="msg" id="aMsg">Alterações aparecem no site assim que você salva.</span></div>
   </form>`;
 }
 function bindForm(kind, id, isNew) {
@@ -347,13 +480,23 @@ function bindForm(kind, id, isNew) {
     if (isNew && kind === 'parceria') { newId = slugify($('#f_newid').value); if (!newId) { $('#f_newid').classList.add('bad'); $('#f_newid').focus(); $('#aMsg').textContent = 'Informe o código da parceria.'; return; } if (L.parcerias.some(p => p.id === newId)) { $('#f_newid').classList.add('bad'); $('#aMsg').textContent = 'Já existe uma parceria com esse código.'; return; } }
     const missing = [...form.querySelectorAll('[data-req]')].filter(el => el.dataset.t === 'money' ? !parseMoney(el.value) && el.value.trim() === '' : !el.value.trim());
     if (missing.length) { missing.forEach(x => x.classList.add('bad')); missing[0].focus(); $('#aMsg').textContent = `Preencha os ${missing.length} campo(s) obrigatório(s) marcados.`; return; }
-    const data = collect();
+    let data = collect();
+    if (SITE[kind]) data = SITE[kind].fromForm(data);
+    if (SINGLE_BY_KIND[kind]) data = SINGLE_BY_KIND[kind].fromForm(data);
+    if (isNew && SITE[kind]) {
+      const sk = SITE[kind]; const base = sk.slug ? slugify(sk.slug + (nameOf(data, kind) || Date.now().toString(36))) : kind + '-' + Date.now().toString(36);
+      let cand = base, n = 2; while (kindList(kind).some(x => x.id === cand)) cand = base + '-' + n++;
+      newId = cand;
+    }
+    if (SITE[kind] && SITE[kind].slug) data.slug = newId;
     if (kind === 'parceria' && data.fim && data.ini && data.fim < data.ini) { $('#f_fim').classList.add('bad'); $('#aMsg').textContent = 'O fim da vigência é anterior ao início.'; return; }
     $('#aSave').disabled = true; $('#aMsg').textContent = 'Salvando…';
     try {
       if (kind === 'config') await saveConfig(data);
+      else if (SINGLE_BY_KIND[kind]) await saveItem(SINGLE_BY_KIND[kind].col, SINGLE_BY_KIND[kind].id, data);
       else { if (isNew) { data.ordem = data.ordem ?? 0; } await saveItem(COLLECTION_BY[kind], newId, data); }
       S_.dirty = false; S_.editing = false; toast('Salvo e publicado.');
+      if (SINGLE_BY_KIND[kind]) { S_.dirty = false; S_.editing = false; return emit('auth'); }
       location.hash = kind === 'config' ? 'adm' : LIST_ROUTE[COLLECTION_BY[kind]];
     } catch (err) { $('#aSave').disabled = false; $('#aMsg').textContent = (err.code === 'unauthorized' || err.code === 'forbidden') ? 'Sua sessão expirou ou você não tem permissão. Entre de novo.' : 'Não foi possível salvar agora. Tente de novo.'; }
   };
@@ -585,18 +728,20 @@ const ADM = window.ADM = {
   render(h) {
     lastHash = h;
     const g = gate(); if (g) { S_.editing = false; return gateShell(g); }
-    const m = h.match(/^adm-(parceria|documento|conta|dirigente|unidade)-(.+)$/);
+    const m = h.match(new RegExp(`^adm-(parceria|documento|conta|dirigente|unidade|${SITE_KINDS})-(.+)$`));
     if (m) {
       const [, kind, id] = m; const isNew = id === 'novo' || id === 'nova';
-      const item = isNew ? BLANK[kind]() : (L[COLLECTION_BY[kind]].find(x => x.id === id));
+      const item = isNew ? BLANK[kind]() : (kindList(kind).find(x => x.id === id));
       if (!item) return shell(h, `<h2>Item não encontrado</h2><p><a class="link" href="#${LIST_ROUTE[COLLECTION_BY[kind]]}">Voltar para a lista</a></p>`);
       S_.kind = kind; S_.id = isNew ? (kind === 'parceria' ? null : kind + '-' + Date.now().toString(36)) : id; S_.isNew = isNew;
-      S_.cur = JSON.parse(JSON.stringify(item));
+      S_.cur = JSON.parse(JSON.stringify(SITE[kind] && !isNew ? SITE[kind].toForm(item) : item));
       return shell(h, formView(kind, S_.id, S_.cur, isNew));
     }
     S_.editing = false;
     const views = {
-      adm: painel, 'adm-parcerias': listParcerias, 'adm-documentos': listDocs, 'adm-textos': () => { S_.kind = 'config'; S_.cur = JSON.parse(JSON.stringify(L.config)); return formView('config', 'config', S_.cur, false); },
+      adm: painel, 'adm-parcerias': listParcerias, 'adm-documentos': listDocs, 'adm-site': () => singleView('site'), 'adm-contatos': () => singleView('org'),
+      'adm-numeros': listNumeros, 'adm-historia': listMarcos, 'adm-servicos': listServicos, 'adm-projetos': listProjetos, 'adm-eventos': listEventos, 'adm-parceiros': listParceiros, 'adm-faq': listFaq,
+      'adm-textos': () => { S_.kind = 'config'; S_.cur = JSON.parse(JSON.stringify(L.config)); return formView('config', 'config', S_.cur, false); },
       'adm-contas': () => simpleList('Contas bancárias', 'Contas de doações, recursos próprios e projetos incentivados. As contas das parcerias são editadas em cada parceria.', 'conta', L.contas, ['Grupo', 'Uso', 'Banco', 'Agência', 'Conta'], r => [esc(r.grupo), `<b>${esc(r.uso)}</b>`, esc(r.banco), esc(r.agencia), esc(r.conta)]),
       'adm-diretoria': () => simpleList('Diretoria', 'Dirigentes eleitos, com cargo e mandato.', 'dirigente', L.dirigentes, ['Nome', 'Cargo', 'Mandato'], r => [`<b>${esc(r.nome)}</b>`, r.cargo ? esc(r.cargo) : '<span class="pill warn">Informar</span>', r.mandatoIni ? `${dt(r.mandatoIni)}${r.mandatoFim ? ' a ' + dt(r.mandatoFim) : ''}` : '–']),
       'adm-unidades': () => simpleList('Unidades', 'Unidades de atendimento e sede.', 'unidade', L.unidades, ['Código', 'Nome', 'Telefone', 'Endereço'], r => [esc(r.codigo), `<b>${esc(r.nome)}</b><small>${esc(r.tipo)}</small>`, esc(r.tel), r.protegido ? '<span class="pill off">Oculto</span>' : esc(r.end)]),
@@ -607,7 +752,8 @@ const ADM = window.ADM = {
   after(h) {
     if (gate()) return bindGate();
     bindSignout();
-    if (/^adm-(parceria|documento|conta|dirigente|unidade)-/.test(h) && S_.cur) return bindForm(S_.kind, S_.id, S_.isNew);
+    if (new RegExp(`^adm-(parceria|documento|conta|dirigente|unidade|${SITE_KINDS})-`).test(h) && S_.cur) return bindForm(S_.kind, S_.id, S_.isNew);
+    if (SINGLES[h]) return bindForm(SINGLES[h].kind, SINGLES[h].kind, false);
     if (h === 'adm-textos') return bindForm('config', 'config', false);
     const q = $('#aq'); if (q) q.oninput = () => document.querySelectorAll('#atb tr').forEach(tr => tr.hidden = !tr.dataset.s.includes(q.value.toLowerCase()));
     if (h === 'adm-ouvidoria') document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
@@ -628,6 +774,10 @@ async function loadAssets() {
   const used = new Map();
   L.parcerias.forEach(p => { p.docs.forEach(d => used.set(d.url, p.nome)); p.repasses.forEach(r => { used.set(r.extrato, p.nome); used.set(r.relatorio, p.nome); }); p.pc.forEach(x => used.set(x.url, p.nome)); });
   L.documentos.forEach(d => used.set(d.url, d.nome));
+  SERVICOS.concat(PROJETOS).forEach(x => used.set(x.img, x.titulo || x.nome));
+  ACONTECE.forEach(x => { used.set(x.img, x.titulo); used.set(x.pdf, x.titulo); (x.galeria || []).forEach(g => used.set(g, x.titulo)); });
+  (L.parceiros || []).forEach(x => used.set(x.arquivo, x.nome));
+  ['hero_img', 'qs_img', 'dc_foto', 'qs_ata'].forEach(k => used.set(TX[k], 'Textos do site'));
   try {
     const { assets, usage } = await ASSETS.list();
     $('#usage').textContent = `${usage.files} arquivo(s) · ${(usage.bytes / 1048576).toFixed(1)} MB de ${(usage.maxBytes / 1048576).toFixed(0)} MB`;
