@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { query } from '../db.js';
 import { exigirAdmin } from '../security.js';
 import { kpis, lerPublicacao, serie } from '../doacoes.js';
+import { limparCacheSeo } from '../seo.js';
 
 const r = Router();
 // Coleções da Transparência e do conteúdo editável do site (mesma tabela, mesmas regras: leitura pública, escrita só admin).
@@ -47,6 +48,7 @@ r.put('/:colecao/:id', exigirAdmin, async (req, res, next) => {
        on conflict (colecao, id) do update set data = excluded.data, updated_at = now(), updated_by = excluded.updated_by`,
       [colecao, id, JSON.stringify(data), req.admin.id],
     );
+    limparCacheSeo();
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -56,6 +58,7 @@ r.delete('/:colecao/:id', exigirAdmin, async (req, res, next) => {
     const { colecao, id } = req.params;
     if (!COLECOES.has(colecao) || SO_EDITAR.has(colecao) || !ID_OK.test(id)) return res.status(400).json({ error: 'Item inválido.' });
     await query('delete from transparencia where colecao = $1 and id = $2', [colecao, id]);
+    limparCacheSeo();
     res.json({ ok: true });
   } catch (e) { next(e); }
 });

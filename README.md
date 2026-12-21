@@ -76,7 +76,7 @@ npm run coolify
 
 ### Depois do deploy
 
-- Abra `https://seu-dominio/#adm`, entre e troque a senha em **Alterar senha**. Depois **apague `ADMIN_PASSWORD`** nas variáveis do Coolify.
+- Abra `https://seu-dominio/adm`, entre e troque a senha em **Alterar senha**. Depois **apague `ADMIN_PASSWORD`** nas variáveis do Coolify.
 - Ative os **backups** do banco (Coolify → o recurso → *Backups*) e faça cópia do volume `uploads` (PDFs enviados).
 - Anote a `ENCRYPTION_KEY` (Coolify → Environment Variables) em um lugar seguro.
 - Cadastre a chave do Asaas em `#adm` → **Doações (Asaas)** (veja abaixo).
@@ -114,3 +114,11 @@ A chave é testada no Asaas, criptografada (AES-256-GCM) e guardada no banco. El
 
 O conteúdo inicial vem de `db/002_seed.sql`. Se já editou a Transparência no Supabase, exporte a tabela `transparencia` (colunas `colecao`, `id`, `data`) e importe na mesma tabela do novo banco; baixe também os arquivos do bucket `transparencia` para o volume `/data/uploads`, mantendo os nomes (os links nos itens passam a ser `/arquivos/<nome>`).
     
+## Endereços e Google (SEO)
+
+- **Endereços limpos:** `/quem-somos`, `/o-que-fazemos`, `/projeto-wise-way`, `/transparencia-parcerias`... só letras minúsculas, números e hífen, sem `#`. Links antigos com `#` (ex.: `/#doe`) são convertidos sozinhos. Barra no final, maiúsculas e `/inicio` redirecionam (301) para o endereço único.
+- **Cada página** sai do servidor com título, descrição, `canonical`, Open Graph (prévia no WhatsApp/Facebook) e, na página inicial, dados estruturados (Organization). Os textos vêm do painel: ao editar uma página, o Google passa a ver o novo título/descrição.
+- **`/sitemap.xml`** é gerado do banco (páginas, serviços, projetos, eventos e parcerias) e **`/robots.txt`** libera o site e bloqueia `/adm` e `/api/`. A área administrativa também sai com `noindex`.
+- **Endereço inexistente** responde 404 de verdade.
+- **Domínio oficial:** com `SITE_URL` definida, `www` e o endereço temporário redirecionam (301) para ela, sem conteúdo duplicado.
+- **Depois de publicar:** cadastre `https://wisemadness.org.br` no [Google Search Console](https://search.google.com/search-console), envie `https://wisemadness.org.br/sitemap.xml` e peça a indexação da página inicial.

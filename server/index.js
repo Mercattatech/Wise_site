@@ -11,6 +11,7 @@ import transparencia from './routes/transparencia.js';
 import ouvidoria from './routes/ouvidoria.js';
 import arquivos, { UPLOAD_DIR } from './routes/arquivos.js';
 import usuarios from './routes/usuarios.js';
+import { baseUrl, montarHtml, resolver, robots, sitemap } from './seo.js';
 import { admin as asaasAdmin, checkout, pix, webhook as asaasWebhook } from './routes/asaas.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -69,13 +70,6 @@ export function criarApp() {
   api.use((_req, res) => res.status(404).json({ error: 'Não encontrado.' }));
   app.use('/api', api);
 
-  // Arquivos enviados (públicos). nosniff impede o navegador de "adivinhar" outro tipo.
-  app.use('/arquivos', express.static(UPLOAD_DIR, {
-    index: false, dotfiles: 'deny', maxAge: '7d', immutable: true,
-    setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
-  }));
-
-  // Site estático
   // Página inicial: os scripts ganham ?v=<hash do conteúdo>. Quando um arquivo muda, a URL muda e o
   // navegador nunca fica preso a uma cópia antiga (foi o que causou "criarPix is not defined").
   const paginaInicial = () => {
@@ -87,15 +81,57 @@ export function criarApp() {
     }
     return html;
   };
-  const htmlInicial = paginaInicial(); // arquivos não mudam enquanto o servidor está de pé
-  app.get(['/', '/index.html'], (_req, res) => { res.set('Cache-Control', 'no-cache').type('html').send(htmlInicial); });
+  const htmlBase = paginaInicial(); // arquivos não mudam enquanto o servidor está de pé
 
-  // HTML/JS/CSS sempre revalidados (ETag): quem já visitou recebe a versão nova logo após cada deploy.
-  // Imagens podem ficar em cache por mais tempo.
+  // ----- endereço oficial: www / endereço temporário → domínio principal (evita conteúdo duplicado no Google) -----
+  const SITE_URL = (process.env.SITE_URL || '').replace(/\/+$/, '');
+  app.use((req, res, next) => {
+    if (!SITE_URL || !['GET', 'HEAD'].includes(req.method) || req.path === '/healthz' || req.path.startsWith('/api/')) return next();
+    const host = req.headers.host || '';
+    if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return next();
+    try { if (host !== new URL(SITE_URL).host) return res.redirect(301, SITE_URL + req.originalUrl); } catch { /* SITE_URL inválida: ignora */ }
+    next();
+  });
+
+  app.get('/robots.txt', (req, res) => { res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robots(req)); });
+  app.get('/sitemap.xml', async (req, res, next) => {
+    try { res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(await sitemap(req)); } catch (e) { next(e); }
+  });
+  app.get('/index.html', (_req, res) => res.redirect(301, '/'));
+
+  // Arquivos enviados (públicos). nosniff impede o navegador de "adivinhar" outro tipo.
+  app.use('/arquivos', express.static(UPLOAD_DIR, {
+    index: false, dotfiles: 'deny', maxAge: '7d', immutable: true,
+    setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
+  }));
+
+  // Arquivos do site (JS, CSS, imagens). HTML/JS/CSS são sempre revalidados (ETag): quem já visitou recebe a versão nova.
   app.use(express.static(PUBLIC_DIR, {
-    index: 'index.html', dotfiles: 'deny', maxAge: '7d',
+    index: false, dotfiles: 'deny', maxAge: '7d',
     setHeaders: (res, file) => { if (/\.(html|js|css|json)$/.test(file)) res.set('Cache-Control', 'no-cache'); },
   }));
+
+  // Páginas do site: /quem-somos, /projeto-wise-way, /transparencia-parcerias ...
+  // Cada endereço devolve o index.html com título, descrição, canonical e Open Graph próprios; endereço inexistente = 404.
+  app.get('*', async (req, res, next) => {
+    try {
+      if (req.path.startsWith('/api/') || req.path.startsWith('/arquivos/')) return next();
+      const bruto = req.path;
+      let id;
+      try { id = decodeURIComponent(bruto).replace(/^\/+|\/+$/g, ''); } catch { id = '??'; }
+      // um único endereço por página: minúsculas, sem barra no final, sem /inicio
+      if (id === 'inicio' || (bruto.length > 1 && bruto.endsWith('/')) || id !== id.toLowerCase()) {
+        const alvo = id === 'inicio' || id === '' ? '/' : '/' + id.toLowerCase();
+        return res.redirect(301, alvo + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''));
+      }
+      id = id || 'inicio';
+      const r = /^[a-z0-9-]{1,100}$/.test(id) ? await resolver(id) : null;
+      if (!r || /\.[a-z0-9]{2,5}$/i.test(bruto)) return res.status(404).type('html').set('Cache-Control', 'no-cache').send(montarHtml(htmlBase, '404', await resolver('pagina-inexistente-404'), req));
+      res.status(r.status).type('html').set('Cache-Control', 'no-cache');
+      if (r.meta.noindex) res.set('X-Robots-Tag', 'noindex, nofollow');
+      res.send(montarHtml(htmlBase, id, r, req));
+    } catch (e) { next(e); }
+  });
 
   // Tratamento de erros: nunca expõe detalhes internos.
   // eslint-disable-next-line no-unused-vars

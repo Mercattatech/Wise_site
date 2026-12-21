@@ -316,6 +316,46 @@ test('troca de senha exige a atual e encerra logout', async () => {
   assert.equal((await call('POST', '/api/auth/login', { email: EMAIL, password: 'nova-senha-123456' })).status, 200);
 });
 
+test('endereços limpos e SEO: título/canonical por página, 404 real, sitemap e robots', async () => {
+  const pega = (u, o = {}) => fetch(base + u, { redirect: 'manual', ...o });
+  // páginas fixas
+  const qs = await pega('/quem-somos'); const html = await qs.text();
+  assert.equal(qs.status, 200);
+  assert.match(html, /<title>Uma associação que nasceu na rua, no palco e na quadra · Wise Madness<\/title>/);
+  assert.match(html, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/quem-somos">/);
+  assert.match(html, /<meta name="robots" content="index, follow/);
+  assert.match(html, /<meta property="og:title"/);
+  assert.match(html, /<h1>Uma associação que nasceu/);                          // conteúdo mínimo sem JavaScript
+  // início tem dados estruturados (Organization)
+  const home = await (await pega('/')).text();
+  assert.match(home, /application\/ld\+json/); assert.match(home, /"@type":"NGO"/);
+  // páginas dinâmicas vindas do banco
+  const proj = await pega('/projeto-wise-way'); const ph = await proj.text();
+  assert.equal(proj.status, 200); assert.match(ph, /<title>Wise Way · Wise Madness<\/title>/);
+  // inexistente = 404 de verdade (e fora do Google)
+  const nf = await pega('/pagina-que-nao-existe'); assert.equal(nf.status, 404);
+  assert.match(await nf.text(), /noindex/);
+  assert.equal((await pega('/.env')).status, 404);
+  assert.equal((await pega('/server/db.js')).status, 404);
+  // um endereço por página: barra final, maiúsculas e /inicio redirecionam (301)
+  for (const [de, para] of [['/quem-somos/', '/quem-somos'], ['/Quem-Somos', '/quem-somos'], ['/inicio', '/']]) {
+    const r = await pega(de); assert.equal(r.status, 301, de); assert.equal(r.headers.get('location'), para);
+  }
+  // área administrativa não entra no Google
+  const adm = await pega('/adm'); assert.equal(adm.status, 200);
+  assert.match(adm.headers.get('x-robots-tag') || '', /noindex/); assert.match(await adm.text(), /noindex, nofollow/);
+  // robots e sitemap
+  const rb = await (await pega('/robots.txt')).text();
+  assert.match(rb, /Disallow: \/adm/); assert.match(rb, /Sitemap: http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml/); assert.doesNotMatch(rb, /Disallow: \/\s*$/m);
+  const sm = await (await pega('/sitemap.xml')).text();
+  assert.match(sm, /<loc>[^<]+\/quem-somos<\/loc>/); assert.match(sm, /<loc>[^<]+\/projeto-wise-way<\/loc>/);
+  assert.doesNotMatch(sm, /#|\/adm/);                                           // sem # e sem área administrativa
+  for (const m of sm.matchAll(/<loc>([^<]+)<\/loc>/g)) assert.match(new URL(m[1]).pathname, /^\/[a-z0-9-]*$/, 'URL limpa: ' + m[1]);
+  // nenhum link do site usa mais "#" para navegar
+  const indexHtml = await (await pega('/quem-somos')).text();
+  assert.deepEqual([...new Set(indexHtml.match(/href="#[^"]*"/g) || [])].sort(), ['href="#"', 'href="#conteudo"']);
+});
+
 test('site estático é servido', async () => {
   const r = await fetch(base + '/');
   assert.equal(r.status, 200);

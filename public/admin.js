@@ -321,15 +321,15 @@ function pendencias() {
 
 // ---------- telas ----------
 const whoBar = () => CAP.session ? `<span class="adm-who">${esc(CAP.email)}${CAP.recovery ? '' : `<button class="ab" type="button" data-chpw style="background:transparent;color:#fff;border-color:#fff">Alterar senha</button>`}<button class="ab" type="button" data-signout style="background:transparent;color:#fff;border-color:#fff">Sair</button></span>` : '';
-const topBar = (detail) => `<div class="adm-top"><div class="wrap"><div><h1>Área administrativa</h1>${detail ? `<p>${detail}</p>` : ''}</div><span style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${whoBar()}<a class="ab" style="background:transparent;color:#fff;border-color:#fff" href="#transparencia">Ver a Transparência pública</a></span></div></div>`;
+const topBar = (detail) => `<div class="adm-top"><div class="wrap"><div><h1>Área administrativa</h1>${detail ? `<p>${detail}</p>` : ''}</div><span style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${whoBar()}<a class="ab" style="background:transparent;color:#fff;border-color:#fff" href="/transparencia">Ver a Transparência pública</a></span></div></div>`;
 const gateShell = body => `${topBar('')}<div class="adm-solo">${body}</div>`;
 const shell = (h, body) => `${topBar(`Transparência · ${L.source === 'banco' ? 'dados do banco' : 'dados de reserva do site atual'} · última atualização ${fmtDT(L.config.atualizadoEm)}`)}
-<div class="wrap adm"><nav class="adm-nav" aria-label="Área administrativa">${NAV.map(([r, t]) => r === '-' ? '<hr>' : r === '#' ? `<p class="navh">${t}</p>` : `<a href="#${r}" ${navActive(h, r) ? 'aria-current="page"' : ''}>${t}${r === 'adm-ouvidoria' && L.ouvidoria.filter(m => m.status === 'Nova').length ? `<span class="n">${L.ouvidoria.filter(m => m.status === 'Nova').length}</span>` : ''}</a>`).join('')}</nav><div id="admBody">${body}</div></div>`;
+<div class="wrap adm"><nav class="adm-nav" aria-label="Área administrativa">${NAV.map(([r, t]) => r === '-' ? '<hr>' : r === '#' ? `<p class="navh">${t}</p>` : `<a href="/${r}" ${navActive(h, r) ? 'aria-current="page"' : ''}>${t}${r === 'adm-ouvidoria' && L.ouvidoria.filter(m => m.status === 'Nova').length ? `<span class="n">${L.ouvidoria.filter(m => m.status === 'Nova').length}</span>` : ''}</a>`).join('')}</nav><div id="admBody">${body}</div></div>`;
 const navActive = (h, r) => h === r || Object.entries(SITE).some(([k, v]) => v.list === r && h.startsWith(`adm-${k}-`)) || (r === 'adm-parcerias' && h.startsWith('adm-parceria-')) || (r === 'adm-documentos' && h.startsWith('adm-documento-')) || (r === 'adm-contas' && h.startsWith('adm-conta-')) || (r === 'adm-diretoria' && h.startsWith('adm-dirigente-')) || (r === 'adm-unidades' && h.startsWith('adm-unidade-'));
 
 function gate() {
   if (!CAP.ready) return `<div class="gate"><h2>Verificando seu acesso…</h2><p class="muted">Isso leva poucos segundos.</p></div>`;
-  if (!CAP.sb) return `<div class="gate"><h2>Área administrativa indisponível</h2><p>Não foi possível falar com o servidor do site agora. Tente de novo em instantes; se continuar, avise quem cuida do site.</p><a class="ab" href="#transparencia">Voltar para a Transparência</a></div>`;
+  if (!CAP.sb) return `<div class="gate"><h2>Área administrativa indisponível</h2><p>Não foi possível falar com o servidor do site agora. Tente de novo em instantes; se continuar, avise quem cuida do site.</p><a class="ab" href="/transparencia">Voltar para a Transparência</a></div>`;
   if (CAP.recovery) return `<div class="gate"><h2>Alterar senha</h2><p class="muted">Use pelo menos 10 caracteres.</p>
     <form id="gNew" novalidate><div><label for="gPw0">Senha atual</label><input type="password" id="gPw0" autocomplete="current-password" required></div><div><label for="gPw1">Nova senha</label><input type="password" id="gPw1" autocomplete="new-password" minlength="10" required></div>
     <div><label for="gPw2">Repita a nova senha</label><input type="password" id="gPw2" autocomplete="new-password" required></div>
@@ -339,7 +339,7 @@ function gate() {
     <div><label for="gPw">Senha</label><input type="password" id="gPw" autocomplete="current-password" required></div>
     <p class="err" id="gErr" role="alert"></p>
     <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><button class="ab solid" type="submit" id="gBtn">Entrar</button><button class="lnk" type="button" id="gForgot">Esqueci minha senha</button></div></form></div>`;
-  if (!CAP.canEdit) return `<div class="gate"><h2>Acesso restrito</h2><p>A conta <b>${esc(CAP.email)}</b> não tem permissão para administrar a Transparência. Peça a quem administra o site para cadastrar você.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="ab solid" type="button" data-signout>Sair</button><a class="ab" href="#transparencia">Voltar para a Transparência</a></div></div>`;
+  if (!CAP.canEdit) return `<div class="gate"><h2>Acesso restrito</h2><p>A conta <b>${esc(CAP.email)}</b> não tem permissão para administrar a Transparência. Peça a quem administra o site para cadastrar você.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="ab solid" type="button" data-signout>Sair</button><a class="ab" href="/transparencia">Voltar para a Transparência</a></div></div>`;
   return null;
 }
 
@@ -393,22 +393,22 @@ function painel() {
   const pend = pendencias();
   return `<h2>Painel</h2><p class="sub">O que está publicado e o que falta para a Transparência ficar completa.</p>
   <div class="ak"><div><b>${L.parcerias.length}</b><span>parcerias</span></div><div><b>${L.documentos.length}</b><span>documentos</span></div><div><b>${L.contas.length + new Set(L.parcerias.map(p => p.conta).filter(Boolean)).size}</b><span>contas bancárias</span></div><div><b>${L.ouvidoria.filter(m => m.status !== 'Respondida').length}</b><span>manifestações em aberto</span></div></div>
-  <div class="adm-bar"><h3 style="font-size:1.3rem">Pendências</h3><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="ab solid" href="#adm-parceria-nova">Nova parceria</a><a class="ab" href="#adm-documento-novo">Novo documento</a></span></div>
-  ${pend.length ? `<ul class="pend">${pend.map(p => `<li><details><summary><b>${p.items.length}</b>${p.title}</summary><ul>${p.items.map(([t, r]) => `<li><a href="#${r}">${esc(t)}</a></li>`).join('')}</ul></details></li>`).join('')}</ul>` : '<p>Nenhuma pendência. Tudo publicado.</p>'}`;
+  <div class="adm-bar"><h3 style="font-size:1.3rem">Pendências</h3><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="ab solid" href="/adm-parceria-nova">Nova parceria</a><a class="ab" href="/adm-documento-novo">Novo documento</a></span></div>
+  ${pend.length ? `<ul class="pend">${pend.map(p => `<li><details><summary><b>${p.items.length}</b>${p.title}</summary><ul>${p.items.map(([t, r]) => `<li><a href="/${r}">${esc(t)}</a></li>`).join('')}</ul></details></li>`).join('')}</ul>` : '<p>Nenhuma pendência. Tudo publicado.</p>'}`;
 }
 
 function listParcerias() {
-  return `<div class="adm-bar"><div><h2>Parcerias</h2><p class="sub" style="margin:0">Termos de fomento e colaboração com o poder público.</p></div><a class="ab solid" href="#adm-parceria-nova">Nova parceria</a></div>
+  return `<div class="adm-bar"><div><h2>Parcerias</h2><p class="sub" style="margin:0">Termos de fomento e colaboração com o poder público.</p></div><a class="ab solid" href="/adm-parceria-nova">Nova parceria</a></div>
   <div class="adm-bar"><input type="search" id="aq" placeholder="Buscar parceria" aria-label="Buscar parceria"></div>
-  <div class="tscroll"><table class="at"><thead><tr><th>Parceria</th><th>Vigência</th><th class="r">Valor</th><th>Situação</th><th></th></tr></thead><tbody id="atb">${L.parcerias.map(p => `<tr data-s="${esc((p.nome + ' ' + p.num + ' ' + p.orgao).toLowerCase())}"><td><b>${esc(p.nome)}</b><small>${esc(p.num.split(' · ')[0])}</small></td><td>${dt(p.ini)} a ${dt(p.fim)}</td><td class="r">${money(p.valor)}</td><td>${pStatus(p)}</td><td class="r"><a class="ab" href="#adm-parceria-${p.id}">Editar</a></td></tr>`).join('')}</tbody></table></div>`;
+  <div class="tscroll"><table class="at"><thead><tr><th>Parceria</th><th>Vigência</th><th class="r">Valor</th><th>Situação</th><th></th></tr></thead><tbody id="atb">${L.parcerias.map(p => `<tr data-s="${esc((p.nome + ' ' + p.num + ' ' + p.orgao).toLowerCase())}"><td><b>${esc(p.nome)}</b><small>${esc(p.num.split(' · ')[0])}</small></td><td>${dt(p.ini)} a ${dt(p.fim)}</td><td class="r">${money(p.valor)}</td><td>${pStatus(p)}</td><td class="r"><a class="ab" href="/adm-parceria-${p.id}">Editar</a></td></tr>`).join('')}</tbody></table></div>`;
 }
 function listDocs() {
-  return `<div class="adm-bar"><div><h2>Documentos</h2><p class="sub" style="margin:0">Estatuto, atas, certidões, balanços e relatórios.</p></div><a class="ab solid" href="#adm-documento-novo">Novo documento</a></div>
+  return `<div class="adm-bar"><div><h2>Documentos</h2><p class="sub" style="margin:0">Estatuto, atas, certidões, balanços e relatórios.</p></div><a class="ab solid" href="/adm-documento-novo">Novo documento</a></div>
   <div class="adm-bar"><input type="search" id="aq" placeholder="Buscar documento" aria-label="Buscar documento"></div>
-  <div class="tscroll"><table class="at"><thead><tr><th>Ano</th><th>Documento</th><th>Categoria</th><th>Validade</th><th></th></tr></thead><tbody id="atb">${L.documentos.map(d => `<tr data-s="${esc((d.nome + ' ' + d.cat + ' ' + d.ano).toLowerCase())}"><td>${d.ano}</td><td><b>${esc(d.nome)}</b>${d.obs ? `<small>${esc(d.obs)}</small>` : ''}</td><td>${esc(d.cat)}</td><td>${d.cat === 'Certidões' ? (d.validade ? (d.validade < TODAY ? `<span class="pill red">Vencida ${dt(d.validade)}</span>` : `<span class="pill ok">Até ${dt(d.validade)}</span>`) : '<span class="pill warn">Informar</span>') : '–'}</td><td class="r"><a class="ab" href="${esc(fileUrl(d.url))}" target="_blank" rel="noopener">Abrir</a> <a class="ab" href="#adm-documento-${d.id}">Editar</a></td></tr>`).join('')}</tbody></table></div>`;
+  <div class="tscroll"><table class="at"><thead><tr><th>Ano</th><th>Documento</th><th>Categoria</th><th>Validade</th><th></th></tr></thead><tbody id="atb">${L.documentos.map(d => `<tr data-s="${esc((d.nome + ' ' + d.cat + ' ' + d.ano).toLowerCase())}"><td>${d.ano}</td><td><b>${esc(d.nome)}</b>${d.obs ? `<small>${esc(d.obs)}</small>` : ''}</td><td>${esc(d.cat)}</td><td>${d.cat === 'Certidões' ? (d.validade ? (d.validade < TODAY ? `<span class="pill red">Vencida ${dt(d.validade)}</span>` : `<span class="pill ok">Até ${dt(d.validade)}</span>`) : '<span class="pill warn">Informar</span>') : '–'}</td><td class="r"><a class="ab" href="${esc(fileUrl(d.url))}" target="_blank" rel="noopener">Abrir</a> <a class="ab" href="/adm-documento-${d.id}">Editar</a></td></tr>`).join('')}</tbody></table></div>`;
 }
-const simpleList = (title, sub, kind, rows, cols, row) => `<div class="adm-bar"><div><h2>${title}</h2><p class="sub" style="margin:0">${sub}</p></div><a class="ab solid" href="#adm-${kind}-novo">Adicionar</a></div>
-  <div class="tscroll"><table class="at"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map(r => `<tr>${row(r).map(c => `<td>${c}</td>`).join('')}<td class="r"><a class="ab" href="#adm-${kind}-${r.id}">Editar</a></td></tr>`).join('')}</tbody></table></div>`;
+const simpleList = (title, sub, kind, rows, cols, row) => `<div class="adm-bar"><div><h2>${title}</h2><p class="sub" style="margin:0">${sub}</p></div><a class="ab solid" href="/adm-${kind}-novo">Adicionar</a></div>
+  <div class="tscroll"><table class="at"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map(r => `<tr>${row(r).map(c => `<td>${c}</td>`).join('')}<td class="r"><a class="ab" href="/adm-${kind}-${r.id}">Editar</a></td></tr>`).join('')}</tbody></table></div>`;
 
 function textos() { return formView('config', 'config', L.config, false); }
 
@@ -461,14 +461,14 @@ function formView(kind, id, item, isNew) {
   const title = { parceria: 'parceria', documento: 'documento', conta: 'conta bancária', dirigente: 'dirigente', unidade: 'unidade', config: '' }[kind];
   const single = isSingle(kind), sg = SINGLE_BY_KIND[kind];
   const back = single ? (sg ? sg.route : 'adm') : LIST_ROUTE[COLLECTION_BY[kind]];
-  const pub = kind === 'parceria' && !isNew ? `<a class="ab" href="#parceria-${id}" target="_self">Ver no site</a>` : (SITE[kind] && SITE[kind].slug && !isNew ? `<a class="ab" href="#${esc(id)}" target="_blank" rel="noopener">Ver no site</a>` : '');
-  return `<div class="adm-bar"><div>${!single ? `<p style="margin:0 0 6px"><a class="link" href="#${back}">Voltar</a></p>` : ''}<h2>${kind === 'config' ? 'Textos da Transparência' : sg ? sg.titulo : (isNew ? (SITE[kind] ? SITE[kind].novo : 'Nova ' + title) : esc(nameOf(item, kind) || title))}</h2></div>${pub}</div>
+  const pub = kind === 'parceria' && !isNew ? `<a class="ab" href="/parceria-${id}" target="_self">Ver no site</a>` : (SITE[kind] && SITE[kind].slug && !isNew ? `<a class="ab" href="/${esc(id)}" target="_blank" rel="noopener">Ver no site</a>` : '');
+  return `<div class="adm-bar"><div>${!single ? `<p style="margin:0 0 6px"><a class="link" href="/${back}">Voltar</a></p>` : ''}<h2>${kind === 'config' ? 'Textos da Transparência' : sg ? sg.titulo : (isNew ? (SITE[kind] ? SITE[kind].novo : 'Nova ' + title) : esc(nameOf(item, kind) || title))}</h2></div>${pub}</div>
   <form id="aform" class="af" novalidate>
     ${kind === 'parceria' && isNew ? `<fieldset><legend>Código</legend><div class="grid"><div><label class="l" for="f_newid">Código curto <span class="req">*</span></label><input type="text" id="f_newid" placeholder="Ex.: 3316 ou condeca-2026"><p class="hint">Vira o endereço da página: #parceria-código. Não pode ser trocado depois.</p></div></div></fieldset>` : ''}
     ${schema.map(([leg, fields]) => `<fieldset><legend>${leg}</legend><div class="grid">${fields.map(f => fieldHTML(f, item[f.k], f.k)).join('')}</div></fieldset>`).join('')}
     <datalist id="areas">${[...new Set(L.parcerias.map(p => p.area))].map(a => `<option value="${esc(a)}">`).join('')}</datalist>
     <datalist id="grupos">${[...new Set(L.contas.map(c => c.grupo))].map(a => `<option value="${esc(a)}">`).join('')}</datalist>
-    <div class="savebar"><button class="btn btn-red btn-sm" type="submit" id="aSave">Salvar e publicar</button><a class="ab" href="#${back}">Cancelar</a>${!isNew && !single ? `<button class="ab red" type="button" id="aDel">Excluir</button>` : ''}<span class="msg" id="aMsg">Alterações aparecem no site assim que você salva.</span></div>
+    <div class="savebar"><button class="btn btn-red btn-sm" type="submit" id="aSave">Salvar e publicar</button><a class="ab" href="/${back}">Cancelar</a>${!isNew && !single ? `<button class="ab red" type="button" id="aDel">Excluir</button>` : ''}<span class="msg" id="aMsg">Alterações aparecem no site assim que você salva.</span></div>
   </form>`;
 }
 function bindForm(kind, id, isNew) {
@@ -518,14 +518,14 @@ function bindForm(kind, id, isNew) {
       else { if (isNew) { data.ordem = data.ordem ?? 0; } await saveItem(COLLECTION_BY[kind], newId, data); }
       S_.dirty = false; S_.editing = false; toast('Salvo e publicado.');
       if (SINGLE_BY_KIND[kind]) { S_.dirty = false; S_.editing = false; return emit('auth'); }
-      location.hash = kind === 'config' ? 'adm' : LIST_ROUTE[COLLECTION_BY[kind]];
+      irPara(kind === 'config' ? 'adm' : LIST_ROUTE[COLLECTION_BY[kind]]);
     } catch (err) { $('#aSave').disabled = false; $('#aMsg').textContent = (err.code === 'unauthorized' || err.code === 'forbidden') ? 'Sua sessão expirou ou você não tem permissão. Entre de novo.' : 'Não foi possível salvar agora. Tente de novo.'; }
   };
   const del = $('#aDel');
   if (del) del.onclick = async () => {
     const ok = await confirmBox('Excluir este item?', 'Ele sai do site público na hora. Os arquivos enviados continuam guardados em "Arquivos enviados".', 'Excluir', true);
     if (!ok) return;
-    try { await deleteItem(COLLECTION_BY[kind], id); S_.dirty = false; S_.editing = false; toast('Item excluído.'); location.hash = LIST_ROUTE[COLLECTION_BY[kind]]; }
+    try { await deleteItem(COLLECTION_BY[kind], id); S_.dirty = false; S_.editing = false; toast('Item excluído.'); irPara(LIST_ROUTE[COLLECTION_BY[kind]]); }
     catch (e) { toast('Não foi possível excluir agora.', true); }
   };
 }
@@ -578,10 +578,10 @@ function doacoes() {
       <p class="err" id="asHookErr" role="alert" style="color:var(--red-d);margin:12px 0 0"></p>
     </form>
   </fieldset>
-  <fieldset><legend>Doações recebidas</legend><p style="margin:0">Totais por dia, mês e ano, e a escolha de publicar na Transparência, estão no <a class="link" href="#adm-recebidas">Painel de doações</a>.</p></fieldset>
+  <fieldset><legend>Doações recebidas</legend><p style="margin:0">Totais por dia, mês e ano, e a escolha de publicar na Transparência, estão no <a class="link" href="/adm-recebidas">Painel de doações</a>.</p></fieldset>
   <fieldset><legend>Como as doações chegam</legend>
     <ol style="margin:0;padding-left:20px;line-height:1.8">
-      <li>A pessoa escolhe o valor em <a class="link" href="#doe">/#doe</a> e clica em <b>Doar</b>.</li>
+      <li>A pessoa escolhe o valor em <a class="link" href="/doe">/doe</a> e clica em <b>Doar</b>.</li>
       <li>O site cria um link de pagamento no Asaas (avulso ou assinatura mensal).</li>
       <li>Ela paga na página segura do Asaas e o valor cai na conta Asaas da Associação.</li>
     </ol>
@@ -653,7 +653,7 @@ function recebidas() {
   <p style="margin:0 0 12px">Decida se o resumo de doações aparece para o público na página <b>Transparência → Doações recebidas</b>. Só aparecem totais, nunca nomes ou dados de quem doou.</p>
   <label style="display:flex;gap:10px;align-items:center;font-weight:600;margin-bottom:8px"><input type="checkbox" id="pubAtivo"> <span id="pubTxt">Publicar na Transparência</span></label>
   <label style="display:flex;gap:10px;align-items:center;margin:0 0 12px 0"><input type="checkbox" id="pubDia"> Mostrar também os totais por dia (mais detalhado; em dias de poucas doações permite deduzir valores individuais)</label>
-  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="ab solid" type="button" id="pubSave">Salvar</button><span id="pubSt" class="muted"></span><a class="link" href="#transparencia-doacoes" target="_blank" rel="noopener">Ver como o público vê</a></div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="ab solid" type="button" id="pubSave">Salvar</button><span id="pubSt" class="muted"></span><a class="link" href="/transparencia-doacoes" target="_blank" rel="noopener">Ver como o público vê</a></div>
 </fieldset>
 <div class="adm-bar"><div class="chips" id="rvChips" role="group" aria-label="Período" style="margin:0">${[['dia', 'Por dia (31 dias)'], ['mes', 'Por mês (12 meses)'], ['ano', 'Por ano']].map(([k, t]) => `<button class="chip" type="button" data-v="${k}" aria-pressed="${k === recView}">${t}</button>`).join('')}</div><button class="ab" type="button" id="rvCsv">Baixar CSV</button></div>
 <div id="rvBody" class="muted">Carregando…</div>`;
@@ -710,7 +710,7 @@ function usuarios() {
 async function bindUsuarios() {
   const box = $('#uBox');
   const mostrarSenha = (r, titulo) => {
-    const texto = `Olá! Segue o seu acesso à área administrativa do site da Wise Madness:\n\nEndereço: ${location.origin}/#adm\nE-mail: ${r.email}\nSenha: ${r.senha}\n\nNo primeiro acesso, clique em "Alterar senha" (no topo da página) e crie uma senha só sua.`;
+    const texto = `Olá! Segue o seu acesso à área administrativa do site da Wise Madness:\n\nEndereço: ${location.origin}/adm\nE-mail: ${r.email}\nSenha: ${r.senha}\n\nNo primeiro acesso, clique em "Alterar senha" (no topo da página) e crie uma senha só sua.`;
     box.innerHTML = `<div style="border:1.5px solid var(--ink);border-radius:12px;padding:16px 18px;margin:0 0 22px"><b>${esc(titulo)}</b><p class="small muted" style="margin:6px 0 10px">Esta senha não será mostrada de novo.</p><textarea id="uTxt" readonly rows="7" style="width:100%;font:inherit;font-size:.92rem;border:1.5px solid var(--line);border-radius:10px;padding:10px">${esc(texto)}</textarea><button class="ab solid" type="button" id="uCopy" style="margin-top:8px">Copiar texto para enviar</button></div>`;
     $('#uCopy').onclick = async () => { try { await navigator.clipboard.writeText(texto); } catch (e) { $('#uTxt').select(); document.execCommand && document.execCommand('copy'); } $('#uCopy').textContent = 'Copiado!'; };
   };
@@ -739,11 +739,9 @@ async function bindUsuarios() {
 
 const ADM = window.ADM = {
   isEditing: () => S_.editing,
-  guardLeave() {
+  guardLeave(target) {
     if (!S_.dirty) { S_.editing = false; return true; }
-    const target = location.hash;
-    history.replaceState(null, '', '#' + lastHash);
-    confirmBox('Descartar alterações?', 'Você tem alterações que ainda não foram salvas.', 'Descartar', true).then(ok => { if (ok) { S_.dirty = false; S_.editing = false; location.hash = target; } });
+    confirmBox('Descartar alterações?', 'Você tem alterações que ainda não foram salvas.', 'Descartar', true).then(ok => { if (ok) { S_.dirty = false; S_.editing = false; irPara(target || '/'); } });
     return false;
   },
   render(h) {
@@ -753,7 +751,7 @@ const ADM = window.ADM = {
     if (m) {
       const [, kind, id] = m; const isNew = id === 'novo' || id === 'nova';
       const item = isNew ? BLANK[kind]() : (kindList(kind).find(x => x.id === id));
-      if (!item) return shell(h, `<h2>Item não encontrado</h2><p><a class="link" href="#${LIST_ROUTE[COLLECTION_BY[kind]]}">Voltar para a lista</a></p>`);
+      if (!item) return shell(h, `<h2>Item não encontrado</h2><p><a class="link" href="/${LIST_ROUTE[COLLECTION_BY[kind]]}">Voltar para a lista</a></p>`);
       S_.kind = kind; S_.id = isNew ? (kind === 'parceria' ? null : kind + '-' + Date.now().toString(36)) : id; S_.isNew = isNew;
       S_.cur = JSON.parse(JSON.stringify(SITE[kind] && !isNew ? SITE[kind].toForm(item) : item));
       return shell(h, formView(kind, S_.id, S_.cur, isNew));

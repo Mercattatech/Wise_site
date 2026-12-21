@@ -20,6 +20,7 @@ services:
       - PORT=3000
       - UPLOAD_DIR=/data/uploads
       - PUBLIC_URL=${SERVICE_URL_APP_3000}
+      - SITE_URL=${SITE_URL:-}
       - DATABASE_URL=postgres://wise:${SERVICE_PASSWORD_DB}@db:5432/wise
       - ENCRYPTION_KEY=${SERVICE_PASSWORD_64_ENCRYPTION}
       - ADMIN_EMAIL=${ADMIN_EMAIL:-adm@wisemadness.com.br}
